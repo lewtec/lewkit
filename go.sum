@@ -413,8 +413,8 @@ github.com/landlock-lsm/go-landlock v0.0.0-20250303204525-1544bccde3a3 h1:zcMi8R
 github.com/landlock-lsm/go-landlock v0.0.0-20250303204525-1544bccde3a3/go.mod h1:RSub3ourNF8Hf+swvw49Catm3s7HVf4hzdFxDUnEzdA=
 github.com/lewtec/leaven v0.0.0-20260814142252-666e23083398 h1:WZkGYLNpijUbXwthaHVpgZssRFN052D1xnINef5qvt8=
 github.com/lewtec/leaven v0.0.0-20260814142252-666e23083398/go.mod h1:dm9Ri4N6fnxAcLFsAx9mJyy4mwuF9aLJesoB/G4SjiA=
-github.com/lewtec/leaven-tree-sitter/grammar v0.0.0-20260927175155-6b7c6c643bc9 h1:1kN9A+oHokqYbcH+xVcCukoJLX2KZnLsyS5T4yQUWDw=
-github.com/lewtec/leaven-tree-sitter/grammar v0.0.0-20260927175155-6b7c6c643bc9/go.mod h1:OxqZKICIWGwyxFEx8Wri6I4DCUU7lg0tSLzX73tkHQ8=
+github.com/lewtec/leaven-tree-sitter/grammar v0.0.0-20261128145912-24017edb509e h1:ujZVBXNcgZHnNphBkEEfs9L2sAP0/lBm0fcqetPiCfM=
+github.com/lewtec/leaven-tree-sitter/grammar v0.0.0-20261128145912-24017edb509e/go.mod h1:OxqZKICIWGwyxFEx8Wri6I4DCUU7lg0tSLzX73tkHQ8=
 github.com/lewtec/leaven-tree-sitter/grammar/c v0.0.0-20260927191427-b55c533d023c h1:ROcNJ3U2djnK9NFnno74konQbFbaCSN9yer5uiXryko=
 github.com/lewtec/leaven-tree-sitter/grammar/c v0.0.0-20260927191427-b55c533d023c/go.mod h1:p9N3TEf+MIH1fRAlRANlY1qKjXCQhCCuoHxpIcA6RAw=
 github.com/lewtec/leaven-tree-sitter/grammar/json v0.0.0-20260927175155-6b7c6c643bc9 h1:tTvpnzndgXBscnFjqHZiJvmqrPwIZIXvzr4zaaP9zgk=
