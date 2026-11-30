@@ -12,12 +12,42 @@ import (
 
 	"github.com/charmbracelet/x/term"
 	"github.com/lewtec/lewkit/x/path"
+	"github.com/lewtec/lewkit/x/text/highlight"
 )
+
+// Highlighter colors one source file. highlight.Renderer implements it.
+type Highlighter interface {
+	// Lines highlights src and returns one self-contained string per line.
+	// An empty language detects the language from src.
+	Lines(src, language string) []string
+}
+
+// RustcOptions configures WriteRustcOptions.
+type RustcOptions struct {
+	// Highlighter colors source lines. Nil uses highlight.New(nil), the
+	// LEWTEC Dark palette.
+	Highlighter Highlighter
+	// Language names the source language. Empty detects it from each
+	// finding's source.
+	Language string
+}
 
 // WriteRustc writes rustc-style diagnostics: header, snippet, underline, notes.
 // Color is on for a terminal and off for a pipe, a buffer, or NO_COLOR.
 func WriteRustc(w io.Writer, root string, findings []Finding) error {
-	return newRustcWriter(w, root, autoColor(w)).write(findings)
+	return WriteRustcOptions(w, root, findings, RustcOptions{})
+}
+
+// WriteRustcOptions writes rustc-style diagnostics with options.
+// Color is on for a terminal and off for a pipe, a buffer, or NO_COLOR.
+// Source lines use opts.Highlighter, or the LEWTEC Dark palette when it is nil.
+func WriteRustcOptions(w io.Writer, root string, findings []Finding, opts RustcOptions) error {
+	rw := newRustcWriter(w, root, autoColor(w))
+	if opts.Highlighter != nil {
+		rw.highlighter = opts.Highlighter
+	}
+	rw.language = opts.Language
+	return rw.write(findings)
 }
 
 func autoColor(w io.Writer) bool {
@@ -32,13 +62,20 @@ func autoColor(w io.Writer) bool {
 }
 
 type rustcWriter struct {
-	w     io.Writer
-	root  string
-	color bool
+	w           io.Writer
+	root        string
+	color       bool
+	highlighter Highlighter
+	language    string
 }
 
 func newRustcWriter(w io.Writer, root string, color bool) *rustcWriter {
-	return &rustcWriter{w: w, root: root, color: color}
+	return &rustcWriter{
+		w:           w,
+		root:        root,
+		color:       color,
+		highlighter: highlight.New(nil),
+	}
 }
 
 func (rw *rustcWriter) write(findings []Finding) error {
@@ -100,19 +137,20 @@ func (rw *rustcWriter) finding(f Finding) error {
 		return err
 	}
 
-	lines := sourceLines(f)
+	source := sourceLines(f)
+	lines := rw.highlightLines(f, source)
 	lo, hi := startLine, endLine
 	if len(f.Source) > 0 {
-		lo, hi = withNeighbors(startLine, endLine, displayLineCount(lines))
+		lo, hi = withNeighbors(startLine, endLine, displayLineCount(source))
 	}
 	gw := gutterWidth(lo, hi)
 	bar := rw.paint("|", "1;34")
 	for ln := lo; ln <= hi; ln++ {
-		raw := lineAt(lines, ln)
-		codeLine := raw
+		raw := lineAt(source, ln)
+		codeLine := lineAt(lines, ln)
 		if ln >= startLine && ln <= endLine {
 			from, to := spanRange(f, ln, raw)
-			codeLine = underlineSpan(raw, from, to)
+			codeLine = underlineSpan(codeLine, from, to)
 		}
 		num := rw.paint(fmt.Sprintf("%*d", gw, ln), "1;34")
 		if _, err := fmt.Fprintf(rw.w, "%s %s %s\n", num, bar, codeLine); err != nil {
@@ -182,6 +220,29 @@ func sourceLines(f Finding) []string {
 		return raw
 	}
 	return strings.Split(string(f.Source), "\n")
+}
+
+// highlightLines returns the lines to display for f. A snippet-only finding
+// keeps its padded line slice and replaces the snippet line.
+func (rw *rustcWriter) highlightLines(f Finding, lines []string) []string {
+	if !rw.color || rw.highlighter == nil {
+		return lines
+	}
+	if len(f.Source) > 0 {
+		highlighted := rw.highlighter.Lines(string(f.Source), rw.language)
+		if len(highlighted) == len(lines) {
+			return highlighted
+		}
+		return lines
+	}
+	if f.Snippet == "" || len(lines) == 0 {
+		return lines
+	}
+	highlighted := rw.highlighter.Lines(f.Snippet, rw.language)
+	if len(highlighted) == 1 {
+		lines[len(lines)-1] = highlighted[0]
+	}
+	return lines
 }
 
 func lineAt(lines []string, line int) string {
