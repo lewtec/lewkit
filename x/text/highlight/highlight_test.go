@@ -65,6 +65,32 @@ func TestANSIEmptyLanguageDetects(t *testing.T) {
 	require.NotEqual(t, renderer.ANSI(goSource, "not-a-language"), got)
 }
 
+func TestLines(t *testing.T) {
+	t.Parallel()
+	src := "package main\n\n/* a\nb */\nfunc main() {}\n"
+	lines := New(nil).Lines(src, "go")
+	require.Len(t, lines, 6)
+	require.Contains(t, lines[0], "\x1b[38;2;")
+	require.Contains(t, lines[0], "package")
+	require.Empty(t, lines[5])
+	// A token that spans lines closes on each line.
+	for _, line := range []string{lines[2], lines[3]} {
+		require.Contains(t, line, "\x1b[38;2;")
+		require.Contains(t, line, "\x1b[0m")
+	}
+}
+
+func TestLinesEmpty(t *testing.T) {
+	t.Parallel()
+	require.Nil(t, New(nil).Lines("", "go"))
+}
+
+func TestLinesUnknownLanguageIsPlain(t *testing.T) {
+	t.Parallel()
+	lines := New(nil).Lines("package main\n", "not-a-language")
+	require.Equal(t, []string{"package main", ""}, lines)
+}
+
 func TestWriteANSI(t *testing.T) {
 	t.Parallel()
 	renderer := New(&Dark)

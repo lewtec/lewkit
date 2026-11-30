@@ -58,7 +58,7 @@ Prefix every path with `github.com/lewtec/lewkit/`.
 | `x/db/generate` | Called by `lewkit generate db`. Writes `Queries` and `DBArg`. |
 | `x/io/atomic` | `NewOperation`, `Commit`, `Rollback`, `WriteFileFunction`, `WriteString`. |
 | `x/text` | `LineIndex`, `NewLineIndex`. UTF-8 byte offset to line and column. |
-| `x/text/highlight` | `Renderer`, `New`, `Detect`, `Languages`, `ANSI`, `WriteANSI`, `HTML`, `WriteHTML`, `HTMLOptions`, `CSS`, `CSSVars`. Syntax highlighting with the LEWTEC Light and Dark palettes. |
+| `x/text/highlight` | `Renderer`, `New`, `Detect`, `Languages`, `ANSI`, `WriteANSI`, `Lines`, `HTML`, `WriteHTML`, `HTMLOptions`, `CSS`, `CSSVars`. Syntax highlighting with the LEWTEC Light and Dark palettes. |
 
 ### Process
 

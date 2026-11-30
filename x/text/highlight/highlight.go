@@ -69,6 +69,25 @@ func (r *Renderer) WriteANSI(w io.Writer, src, language string) error {
 	return render.WriteANSI(w, r.registry(), src, r.language(src, language), r.colors())
 }
 
+// Lines highlights src and returns one self-contained string per line. A
+// trailing newline yields a final empty line, like strings.Split. An empty
+// source returns nil. Escapes close on the line that opens them, so a caller
+// can put a gutter or another decoration before each line. An empty language
+// detects the language from src. An unknown language renders plain text.
+func (r *Renderer) Lines(src, language string) []string {
+	if src == "" {
+		return nil
+	}
+	registry := r.registry()
+	tokens := limn.TokenizeAppend(nil, src, registry.Lookup(r.language(src, language)), registry)
+	byLine := limn.SplitLines(src, tokens)
+	lines := make([]string, len(byLine))
+	for i, lineTokens := range byLine {
+		lines[i] = render.ANSITokens(src, lineTokens, r.colors())
+	}
+	return lines
+}
+
 // HTMLOptions configures HTML rendering.
 type HTMLOptions struct {
 	// Classes renders class names instead of inline styles. Pair the output
