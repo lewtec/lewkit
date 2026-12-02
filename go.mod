@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	charm.land/bubbletea/v2 v2.0.7
 	cuelang.org/go v0.17.1
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/AndroidGoLab/binder v0.0.9
 	github.com/KarpelesLab/authenticode v0.1.0
 	github.com/Microsoft/go-winio v0.6.2
