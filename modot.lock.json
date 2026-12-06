@@ -33,6 +33,13 @@
       "datasource": "github-releases"
     },
     {
+      "kind": "tool",
+      "ref": "github:deterministic-machines/deslop-please",
+      "depName": "deterministic-machines/deslop-please",
+      "currentValue": "v0.2.0",
+      "datasource": "github-releases"
+    },
+    {
       "kind": "source",
       "ref": "github:ebitengine/purego",
       "depName": "ebitengine/purego",
