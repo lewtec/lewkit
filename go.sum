@@ -417,8 +417,8 @@ github.com/lewtec/leaven-tree-sitter/grammar v0.0.0-20260927175155-6b7c6c643bc9 
 github.com/lewtec/leaven-tree-sitter/grammar v0.0.0-20260927175155-6b7c6c643bc9/go.mod h1:OxqZKICIWGwyxFEx8Wri6I4DCUU7lg0tSLzX73tkHQ8=
 github.com/lewtec/leaven-tree-sitter/grammar/c v0.0.0-20260927191427-b55c533d023c h1:ROcNJ3U2djnK9NFnno74konQbFbaCSN9yer5uiXryko=
 github.com/lewtec/leaven-tree-sitter/grammar/c v0.0.0-20260927191427-b55c533d023c/go.mod h1:p9N3TEf+MIH1fRAlRANlY1qKjXCQhCCuoHxpIcA6RAw=
-github.com/lewtec/leaven-tree-sitter/grammar/json v0.0.0-20260927175155-6b7c6c643bc9 h1:tTvpnzndgXBscnFjqHZiJvmqrPwIZIXvzr4zaaP9zgk=
-github.com/lewtec/leaven-tree-sitter/grammar/json v0.0.0-20260927175155-6b7c6c643bc9/go.mod h1:d347ipdlOhfOBhKfyPSw22KMhKQ3VZZV2wgs2R9DYfo=
+github.com/lewtec/leaven-tree-sitter/grammar/json v0.0.0-20261205213452-a6682fd6edd6 h1:Hax8nyPgKFXtWP85FzbTheJ4txaNjo2XmOxIJSkrt0I=
+github.com/lewtec/leaven-tree-sitter/grammar/json v0.0.0-20261205213452-a6682fd6edd6/go.mod h1:E4eGeHXyBlHhhgXWZAm8kdmAg1rlrQ2u1vdn4fAvG7c=
 github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20260927191427-b55c533d023c h1:ZeHHv646GYjOU5DPnqAvbnE4MnT3mAXN2dPWljs7BNY=
 github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20260927191427-b55c533d023c/go.mod h1:IB7OVNZwS8puiE6bD8zgRaaJK5J1+3iOwPtPh7TfSII=
 github.com/lewtec/modot v0.0.0-20261020161205-5cb361113ead h1:wxMPD2JbMFvAkr24OvYWQnwTclulkpOyJFHS6pWw8VY=
