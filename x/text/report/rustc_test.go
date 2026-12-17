@@ -2,10 +2,26 @@ package report
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
+
+// markerHighlighter wraps every line in SGR reverse video and records the
+// language it was asked for.
+type markerHighlighter struct {
+	language string
+}
+
+func (h *markerHighlighter) Lines(src, language string) []string {
+	h.language = language
+	lines := strings.Split(src, "\n")
+	for i := range lines {
+		lines[i] = "\x1b[7m" + lines[i] + "\x1b[0m"
+	}
+	return lines
+}
 
 func TestWriteRustcSnippetUnderline(t *testing.T) {
 	t.Parallel()
@@ -72,6 +88,49 @@ func TestWriteRustcSnippetFallback(t *testing.T) {
 	got := buf.String()
 	require.Contains(t, got, "warning[x]: here")
 	require.Contains(t, got, "12 | \x1b[4mfoo\x1b[24m")
+}
+
+func TestWriteRustcHighlightsByDefault(t *testing.T) {
+	t.Parallel()
+	src := []byte("package main\n\nfunc main() {}\n")
+	f := Finding{
+		Level:   LevelNote,
+		Message: "here",
+		File:    "main.go",
+		Line:    3,
+		Column:  6,
+		EndLine: 3,
+		EndCol:  10,
+		Source:  src,
+	}
+	var buf bytes.Buffer
+	require.NoError(t, newRustcWriter(&buf, "", true).write([]Finding{f}))
+	// The LEWTEC Dark keyword color is #8ecbff.
+	require.Contains(t, buf.String(), "\x1b[38;2;142;203;255mfunc\x1b[0m")
+}
+
+func TestWriteRustcOptionsUsesHighlighter(t *testing.T) {
+	t.Parallel()
+	src := []byte("package main\n")
+	f := Finding{Level: LevelNote, Message: "here", File: "main.go", Line: 1, Column: 1, EndLine: 1, EndCol: 13, Source: src}
+	highlighter := &markerHighlighter{}
+	var buf bytes.Buffer
+	rw := newRustcWriter(&buf, "", true)
+	rw.highlighter = highlighter
+	rw.language = "go"
+	require.NoError(t, rw.write([]Finding{f}))
+	require.Equal(t, "go", highlighter.language)
+	require.Contains(t, buf.String(), "\x1b[7m")
+	require.Contains(t, buf.String(), "package main")
+}
+
+func TestWriteRustcOptionsNoColorStaysPlain(t *testing.T) {
+	t.Parallel()
+	src := []byte("package main\n")
+	f := Finding{Level: LevelNote, Message: "here", File: "main.go", Line: 1, Column: 1, EndLine: 1, EndCol: 13, Source: src}
+	var buf bytes.Buffer
+	require.NoError(t, WriteRustcOptions(&buf, "", []Finding{f}, RustcOptions{Highlighter: &markerHighlighter{}}))
+	require.NotContains(t, buf.String(), "\x1b[7m")
 }
 
 func TestWriteRustcFixDiff(t *testing.T) {
