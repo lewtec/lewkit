@@ -221,7 +221,7 @@ func antigravityPlatform(goos, goarch string, musl bool) (string, error) {
 func parseAntigravityManifest(body []byte) (antigravityManifest, error) {
 	var manifest antigravityManifest
 	if err := json.Unmarshal(body, &manifest); err != nil {
-		return antigravityManifest{}, fmt.Errorf("parse antigravity-cli manifest: %w", err)
+		return antigravityManifest{}, errs.Wrap(errs.ErrSyntax, "parse antigravity-cli manifest", err)
 	}
 	manifest.Version = strings.TrimSpace(manifest.Version)
 	manifest.URL = strings.TrimSpace(manifest.URL)
