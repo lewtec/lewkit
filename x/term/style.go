@@ -1,6 +1,6 @@
 package term
 
-import "github.com/charmbracelet/lipgloss"
+import "charm.land/lipgloss/v2"
 
 // Drawer ink. These styles never set a margin, padding, border, or width:
 // those add cells, and the desk counts on the line it already fitted.

@@ -1,11 +1,14 @@
 package tui
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"charm.land/lipgloss/v2"
+	"charm.land/lipgloss/v2/compat"
+)
 
 var (
-	accent = lipgloss.AdaptiveColor{Light: "4", Dark: "14"}
-	green  = lipgloss.AdaptiveColor{Light: "2", Dark: "10"}
-	muted  = lipgloss.AdaptiveColor{Light: "8", Dark: "8"}
+	accent = compat.AdaptiveColor{Light: lipgloss.Color("4"), Dark: lipgloss.Color("14")}
+	green  = compat.AdaptiveColor{Light: lipgloss.Color("2"), Dark: lipgloss.Color("10")}
+	muted  = compat.AdaptiveColor{Light: lipgloss.Color("8"), Dark: lipgloss.Color("8")}
 
 	styleActive = lipgloss.NewStyle().Foreground(accent).Bold(true)
 	styleDone   = lipgloss.NewStyle().Foreground(green)
