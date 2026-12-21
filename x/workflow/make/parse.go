@@ -527,14 +527,17 @@ func (f *File) walkRule(path, src string, n treesitter.Node) error {
 	if err != nil {
 		return err
 	}
+	names = normalizeWords(names)
 	pre, err := f.expandAll(texts(src, field(n, "normal")))
 	if err != nil {
 		return err
 	}
+	pre = normalizeWords(pre)
 	ord, err := f.expandAll(texts(src, field(n, "order_only")))
 	if err != nil {
 		return err
 	}
+	ord = normalizeWords(ord)
 	if patternRule(rawTargets) {
 		body := &rule{
 			prereqs: append([]string{}, pre...),
@@ -561,10 +564,12 @@ func (f *File) walkStatic(path, src string, n, pat treesitter.Node, lines []stri
 	if err != nil {
 		return err
 	}
+	names = normalizeWords(names)
 	pats, err := f.expandAll(texts(src, pat))
 	if err != nil {
 		return err
 	}
+	pats = normalizeWords(pats)
 	if len(pats) == 0 {
 		return syntax(path, lineAt(src, n), "static pattern needs a target pattern")
 	}
@@ -572,10 +577,12 @@ func (f *File) walkStatic(path, src string, n, pat treesitter.Node, lines []stri
 	if err != nil {
 		return err
 	}
+	pre = normalizeWords(pre)
 	ord, err := f.expandAll(texts(src, field(n, "order_only")))
 	if err != nil {
 		return err
 	}
+	ord = normalizeWords(ord)
 	for _, name := range names {
 		stem, ok := stemOf(pats[0], name)
 		if !ok {
@@ -609,6 +616,21 @@ func (f *File) recipeLines(path, src string, n treesitter.Node) ([]string, error
 		return nil, err
 	}
 	return lines, nil
+}
+
+func normalizeWords(words []string) []string {
+	out := make([]string, len(words))
+	for i, word := range words {
+		out[i] = normalizeWord(word)
+	}
+	return out
+}
+
+func normalizeWord(word string) string {
+	for len(word) > 2 && strings.HasPrefix(word, "./") {
+		word = word[2:]
+	}
+	return word
 }
 
 func (f *File) collectRecipeLines(path, src string, n treesitter.Node, lines *[]string) error {

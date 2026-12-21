@@ -966,3 +966,21 @@ func TestConditionalAtEOFWithoutNewline(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, f.vars["VAL"])
 }
+
+func TestDotSlashTargetsNormalize(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+all: ./foo
+./foo:
+	echo hi > foo
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), []string{"all"})
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, []string{"all"})
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "foo"))
+	require.NoError(t, err)
+	assert.Equal(t, "hi\n", string(data))
+}
