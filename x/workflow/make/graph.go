@@ -464,7 +464,12 @@ func automatic(dir, target, stem string, prereqs []string) map[string]string {
 	auto["@D"], auto["@F"] = splitDF(target)
 	auto["<D"], auto["<F"] = splitDF(auto["<"])
 	auto["*D"], auto["*F"] = splitDF(stem)
-	auto["^D"], auto["^F"] = splitDF(auto["^"])
+	auto["^D"] = mapWords(auto["^"], dirOf)
+	auto["^F"] = mapWords(auto["^"], notDir)
+	auto["+D"] = mapWords(auto["+"], dirOf)
+	auto["+F"] = mapWords(auto["+"], notDir)
+	auto["?D"] = mapWords(auto["?"], dirOf)
+	auto["?F"] = mapWords(auto["?"], notDir)
 	for key, value := range auto {
 		if len(key) == 1 {
 			if alias, ok := autoAlias(key[0]); ok {

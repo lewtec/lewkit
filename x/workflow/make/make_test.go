@@ -920,3 +920,20 @@ all: a.c
 	require.NoError(t, err)
 	assert.Contains(t, commandText(t, g.Steps[0]), "echo a.o")
 }
+
+func TestAutomaticDirFileModifiersPerWord(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "sub/a.lds", "")
+	writeFile(t, dir, "sub/b.c", "")
+	writeFile(t, dir, "Makefile", `
+all: sub/a.lds sub/b.c
+	echo $(^F) / $(^D)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	text := commandText(t, g.Steps[0])
+	assert.Contains(t, text, "a.lds b.c")
+	assert.Contains(t, text, "sub sub")
+}
