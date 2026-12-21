@@ -296,7 +296,6 @@ func boundary(s string, n int) bool {
 }
 
 func (f *File) assign(name, value, op string, origin origin) error {
-	value = unescapeComment(value)
 	cur := f.vars[name]
 	kind := kindOf(op)
 	if kind != kindAppend && kind != kindConditional && cur != nil && cur.origin > origin {

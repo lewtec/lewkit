@@ -254,7 +254,7 @@ func (f *File) walkAssign(path, src string, n treesitter.Node, origin origin, ex
 			op = "="
 		}
 	}
-	value := strings.TrimSpace(nodeText(src, field(n, "value")))
+	value := unescapeComment(strings.TrimSpace(nodeText(src, field(n, "value"))))
 	if err := f.assign(name, value, op, origin); err != nil {
 		return err
 	}
@@ -281,7 +281,7 @@ func (f *File) addRawAssign(path, src string, n treesitter.Node, origin origin, 
 	if over && origin < originOverride {
 		origin = originOverride
 	}
-	if err := f.assign(expanded, value, op, origin); err != nil {
+	if err := f.assign(expanded, unescapeComment(value), op, origin); err != nil {
 		return err
 	}
 	if export || exp {
@@ -320,13 +320,13 @@ func (f *File) addTargetAssign(path, src string, n treesitter.Node, origin origi
 		targets: targets,
 		name:    name,
 		op:      rec.op,
-		value:   rec.value,
+		value:   unescapeComment(rec.value),
 		export:  rec.export,
 		private: rec.private,
 		origin:  origin,
 	}
 	if kindOf(rec.op) == kindSimple {
-		folded, err := f.foldTarget(targets[0], rec.value)
+		folded, err := f.foldTarget(targets[0], unescapeComment(rec.value))
 		if err != nil {
 			return syntax(path, lineAt(src, n), err.Error())
 		}

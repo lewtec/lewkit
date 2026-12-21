@@ -823,3 +823,23 @@ all:
 	require.NoError(t, err)
 	assert.Equal(t, "#include <x>\n", string(data))
 }
+
+func TestDefineKeepsEscapedHashForShell(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define body
+	echo \#define FOO 1
+endef
+all:
+	$(call body) > out
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "out"))
+	require.NoError(t, err)
+	assert.Equal(t, "#define FOO 1\n", string(data))
+}
