@@ -62,6 +62,9 @@ func (f *File) parseSrc(ctx context.Context, path, src string) error {
 		return err
 	}
 	src = prepareSrc(src)
+	if !strings.HasSuffix(src, "\n") {
+		src += "\n"
+	}
 	tree, err := treesitter.Parse(ctx, "make", []byte(src))
 	if err != nil {
 		return syntax(path, 1, err.Error())

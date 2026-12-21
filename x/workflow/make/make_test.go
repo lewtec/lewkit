@@ -958,3 +958,11 @@ parent: FLAG := inherited
 	require.NoError(t, err)
 	assert.Equal(t, "inherited\n", string(data))
 }
+
+func TestConditionalAtEOFWithoutNewline(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", "ifneq ($(X),)\nVAL := a\nendif")
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	require.Nil(t, f.vars["VAL"])
+}
