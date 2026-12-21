@@ -886,3 +886,23 @@ FORCE:
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "bounds.c")
 }
+
+func TestDotSlashDefaultGoal(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+obj := .
+$(obj)/: dep
+	@:
+dep:
+	echo hi > dep
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, g.Defaults, "./")
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	_, err = os.Stat(filepath.Join(dir, "dep"))
+	require.NoError(t, err)
+}

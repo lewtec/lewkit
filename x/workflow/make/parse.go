@@ -749,7 +749,7 @@ func (f *File) touchExplicit(name string, pre, ord []string, stem string) *rule 
 	if got == nil {
 		got = &rule{}
 		f.explicit[name] = got
-		if f.first == "" && !strings.HasPrefix(name, ".") {
+		if f.first == "" && !dotTarget(name) {
 			f.first = name
 		}
 	}
@@ -759,6 +759,12 @@ func (f *File) touchExplicit(name string, pre, ord []string, stem string) *rule 
 		got.stem = stem
 	}
 	return got
+}
+
+// dotTarget reports names GNU make never picks as the default goal: dot names
+// without a slash, while paths such as ./ can be a default goal.
+func dotTarget(name string) bool {
+	return strings.HasPrefix(name, ".") && !strings.Contains(name, "/")
 }
 
 func (f *File) noteSpecial(name string, prereqs []string) {
