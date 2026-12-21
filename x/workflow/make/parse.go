@@ -373,19 +373,45 @@ func (f *File) walkDefine(path, src string, n treesitter.Node, origin origin, ex
 }
 
 func defineValue(src string, n, valueNode treesitter.Node) string {
+	var value string
 	if valueNode != nil {
-		return strings.TrimRight(nodeText(src, valueNode), "\n")
+		value = strings.TrimRight(nodeText(src, valueNode), "\n")
+	} else {
+		raw := nodeText(src, n)
+		i := strings.IndexByte(raw, '\n')
+		if i < 0 {
+			return ""
+		}
+		raw = raw[i+1:]
+		if j := strings.LastIndex(raw, "endef"); j >= 0 {
+			raw = raw[:j]
+		}
+		value = strings.TrimSuffix(raw, "\n")
 	}
-	raw := nodeText(src, n)
-	i := strings.IndexByte(raw, '\n')
-	if i < 0 {
-		return ""
+	return collapseContinuations(value)
+}
+
+func collapseContinuations(value string) string {
+	for {
+		i := strings.Index(value, "\\\n")
+		if i < 0 {
+			i = strings.Index(value, "\\\r\n")
+			if i < 0 {
+				return value
+			}
+			j := i + 3
+			for j < len(value) && (value[j] == ' ' || value[j] == '\t') {
+				j++
+			}
+			value = value[:i] + " " + value[j:]
+			continue
+		}
+		j := i + 2
+		for j < len(value) && (value[j] == ' ' || value[j] == '\t') {
+			j++
+		}
+		value = value[:i] + " " + value[j:]
 	}
-	raw = raw[i+1:]
-	if j := strings.LastIndex(raw, "endef"); j >= 0 {
-		raw = raw[:j]
-	}
-	return strings.TrimSuffix(raw, "\n")
 }
 
 func (f *File) walkInclude(ctx context.Context, path, src string, n treesitter.Node) error {
