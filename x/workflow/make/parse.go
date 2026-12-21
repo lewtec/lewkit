@@ -361,7 +361,7 @@ func (f *File) walkDefine(path, src string, n treesitter.Node, origin origin, ex
 	if op == "" {
 		op = "="
 	}
-	value := strings.TrimRight(nodeText(src, field(n, "value")), "\n")
+	value := defineValue(src, n, field(n, "value"))
 	if err := f.assign(name, value, op, origin); err != nil {
 		return err
 	}
@@ -370,6 +370,22 @@ func (f *File) walkDefine(path, src string, n treesitter.Node, origin origin, ex
 		delete(f.unexported, name)
 	}
 	return nil
+}
+
+func defineValue(src string, n, valueNode treesitter.Node) string {
+	if valueNode != nil {
+		return strings.TrimRight(nodeText(src, valueNode), "\n")
+	}
+	raw := nodeText(src, n)
+	i := strings.IndexByte(raw, '\n')
+	if i < 0 {
+		return ""
+	}
+	raw = raw[i+1:]
+	if j := strings.LastIndex(raw, "endef"); j >= 0 {
+		raw = raw[:j]
+	}
+	return strings.TrimSuffix(raw, "\n")
 }
 
 func (f *File) walkInclude(ctx context.Context, path, src string, n treesitter.Node) error {

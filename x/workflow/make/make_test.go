@@ -704,3 +704,20 @@ FORCE:
 	}
 	assert.True(t, found)
 }
+
+func TestDefineNewlineValue(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define newline
+
+
+endef
+all:
+	echo $(subst $(newline),_,a$(newline)b)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[0]), "a_b")
+}
