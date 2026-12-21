@@ -682,7 +682,21 @@ func encodeTarget(rec targetRec) string {
 	return hex.EncodeToString([]byte(raw))
 }
 
+func (f *File) targetVarsFor(target string) []targetVar {
+	var out []targetVar
+	for _, tv := range f.targetVars {
+		if matchTargetList(tv.targets, target) {
+			out = append(out, tv)
+		}
+	}
+	return out
+}
+
 func (f *File) withTargetVars(target string, fn func() error) error {
+	return f.withTargetVarList(f.targetVarsFor(target), fn)
+}
+
+func (f *File) withTargetVarList(vars []targetVar, fn func() error) error {
 	type snap struct {
 		name    string
 		v       *variable
@@ -713,10 +727,7 @@ func (f *File) withTargetVars(target string, fn func() error) error {
 			}
 		}
 	}()
-	for _, tv := range f.targetVars {
-		if !matchTargetList(tv.targets, target) {
-			continue
-		}
+	for _, tv := range vars {
 		if !seen[tv.name] {
 			seen[tv.name] = true
 			s := snap{name: tv.name}

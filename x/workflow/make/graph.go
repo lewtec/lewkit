@@ -60,7 +60,7 @@ func (f *File) Graph(ctx context.Context, targets []string) (workflow.Graph, err
 		groups:   map[patternKey]string{},
 	}
 	for _, target := range targets {
-		if err := b.need(target); err != nil {
+		if err := b.need(target, nil); err != nil {
 			return workflow.Graph{}, err
 		}
 	}
@@ -89,7 +89,7 @@ func (f *File) defaultGoals() ([]string, error) {
 	return []string{f.first}, nil
 }
 
-func (b *builder) need(target string) error {
+func (b *builder) need(target string, inherited []targetVar) error {
 	if canon, ok := b.alias[target]; ok {
 		target = canon
 	}
@@ -109,6 +109,7 @@ func (b *builder) need(target string) error {
 		}
 		return fmt.Errorf("make: %w: %s", ErrNoRule, target)
 	}
+	scope := append(append([]targetVar{}, inherited...), b.f.targetVarsFor(target)...)
 	if spec.pattern != nil {
 		key := patternKey{pattern: spec.pattern, stem: spec.stem}
 		if canon, ok := b.groups[key]; ok {
@@ -125,18 +126,18 @@ func (b *builder) need(target string) error {
 		}
 	}
 	for _, pre := range spec.prereqs {
-		if err := b.need(pre); err != nil {
+		if err := b.need(pre, scope); err != nil {
 			return err
 		}
 	}
 	for _, pre := range spec.order {
-		if err := b.need(pre); err != nil {
+		if err := b.need(pre, scope); err != nil {
 			return err
 		}
 	}
 	b.visiting[target] = false
 	b.done[target] = true
-	return b.emit(target, spec)
+	return b.emit(target, spec, scope)
 }
 
 func (f *File) ruleFor(target string) *resolved {
@@ -261,7 +262,7 @@ func (f *File) prereqsMakeable(prereqs []string, visiting map[string]bool, termi
 	return true
 }
 
-func (b *builder) emit(target string, spec *resolved) error {
+func (b *builder) emit(target string, spec *resolved, scope []targetVar) error {
 	auto := automatic(b.f.dir, target, spec.stem, spec.prereqs)
 	var deps []string
 	for _, pre := range spec.prereqs {
@@ -293,7 +294,7 @@ func (b *builder) emit(target string, spec *resolved) error {
 	if hasRecipe {
 		recipe := spec.recipe
 		tasks = append(tasks, workflow.Thunk{Eval: func(context.Context) ([]workflow.Command, error) {
-			return b.expandRecipe(target, recipe, auto)
+			return b.expandRecipe(target, recipe, auto, scope)
 		}})
 	}
 	step := &workflow.Step{
@@ -317,12 +318,12 @@ func (b *builder) emit(target string, spec *resolved) error {
 	return nil
 }
 
-func (b *builder) expandRecipe(target string, recipe []string, auto map[string]string) ([]workflow.Command, error) {
+func (b *builder) expandRecipe(target string, recipe []string, auto map[string]string, scope []targetVar) ([]workflow.Command, error) {
 	b.f.expandMu.Lock()
 	defer b.f.expandMu.Unlock()
 	var cmds []workflow.Command
 	var env []string
-	err := b.f.withTargetVars(target, func() error {
+	err := b.f.withTargetVarList(scope, func() error {
 		var err error
 		cmds, err = b.f.recipes(recipe, auto)
 		if err != nil {

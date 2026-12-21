@@ -937,3 +937,24 @@ all: sub/a.lds sub/b.c
 	assert.Contains(t, text, "a.lds b.c")
 	assert.Contains(t, text, "sub sub")
 }
+
+func TestTargetSpecificVarsInheritToPrereqs(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+all: parent
+parent: child
+	@:
+child:
+	echo $(FLAG) > out
+parent: FLAG := inherited
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "out"))
+	require.NoError(t, err)
+	assert.Equal(t, "inherited\n", string(data))
+}
