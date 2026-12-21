@@ -486,7 +486,10 @@ func (f *File) walkOverride(ctx context.Context, path, src string, n treesitter.
 }
 
 func (f *File) walkRule(path, src string, n treesitter.Node) error {
-	lines := recipeLines(src, childType(n, "recipe"))
+	lines, err := f.recipeLines(path, src, childType(n, "recipe"))
+	if err != nil {
+		return err
+	}
 	if pat := field(n, "target"); pat != nil {
 		return f.walkStatic(path, src, n, pat, lines)
 	}
@@ -571,15 +574,99 @@ func patternRule(targets []string) bool {
 	return false
 }
 
-func recipeLines(src string, n treesitter.Node) []string {
+func (f *File) recipeLines(path, src string, n treesitter.Node) ([]string, error) {
 	var lines []string
+	if err := f.collectRecipeLines(path, src, n, &lines); err != nil {
+		return nil, err
+	}
+	return lines, nil
+}
+
+func (f *File) collectRecipeLines(path, src string, n treesitter.Node, lines *[]string) error {
+	if n == nil || n.IsNull() {
+		return nil
+	}
+	if n.Type() == "recipe_line" {
+		*lines = append(*lines, strings.TrimRight(nodeText(src, n), "\n"))
+		return nil
+	}
 	for _, c := range namedChildren(n) {
-		if c.Type() != "recipe_line" {
+		switch c.Type() {
+		case "recipe_line":
+			*lines = append(*lines, strings.TrimRight(nodeText(src, c), "\n"))
+		case "conditional":
+			if err := f.collectConditionalRecipe(path, src, c, lines); err != nil {
+				return err
+			}
+		default:
+			if err := f.collectRecipeLines(path, src, c, lines); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (f *File) collectConditionalRecipe(path, src string, n treesitter.Node, lines *[]string) error {
+	taken := false
+	active := false
+	seen := false
+	for i := uint32(0); i < n.ChildCount(); i++ {
+		if n.FieldNameForChild(i) == "condition" {
+			c := n.Child(i)
+			ok, err := f.condTrue(src, c)
+			if err != nil {
+				return syntax(path, lineAt(src, c), err.Error())
+			}
+			active, taken, seen = ok, ok, true
 			continue
 		}
-		lines = append(lines, strings.TrimRight(nodeText(src, c), "\n"))
+		c := n.Child(i)
+		if c == nil || c.IsNull() || !c.IsNamed() {
+			continue
+		}
+		switch c.Type() {
+		case "elsif_directive":
+			if !seen {
+				return syntax(path, lineAt(src, c), "else without if")
+			}
+			if taken {
+				active = false
+				continue
+			}
+			ok, err := f.condTrue(src, field(c, "condition"))
+			if err != nil {
+				return syntax(path, lineAt(src, c), err.Error())
+			}
+			active = ok
+			if ok {
+				taken = true
+			}
+			if active {
+				if err := f.collectRecipeLines(path, src, c, lines); err != nil {
+					return err
+				}
+			}
+		case "else_directive":
+			if !seen {
+				return syntax(path, lineAt(src, c), "else without if")
+			}
+			active = !taken
+			taken = true
+			if active {
+				if err := f.collectRecipeLines(path, src, c, lines); err != nil {
+					return err
+				}
+			}
+		default:
+			if active {
+				if err := f.collectRecipeLines(path, src, c, lines); err != nil {
+					return err
+				}
+			}
+		}
 	}
-	return lines
+	return nil
 }
 
 func setRecipe(r *rule, lines []string) {

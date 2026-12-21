@@ -721,3 +721,23 @@ all:
 	require.NoError(t, err)
 	assert.Contains(t, commandText(t, g.Steps[0]), "a_b")
 }
+
+func TestConditionalRecipeLines(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+FLAG := yes
+all:
+ifeq ($(FLAG),yes)
+	echo active
+else
+	echo inactive
+endif
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	text := commandText(t, g.Steps[0])
+	assert.Contains(t, text, "echo active")
+	assert.NotContains(t, text, "echo inactive")
+}
