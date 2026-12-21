@@ -552,16 +552,22 @@ func mapWords(text string, fn func(string) string) string {
 // "a/b/" stays "a/b", the word before the slash.
 func dirOf(name string) string {
 	if name == "" {
-		return "."
+		return "./"
 	}
-	if strings.HasSuffix(name, "/") {
-		trimmed := strings.TrimSuffix(name, "/")
-		if trimmed == "" {
-			return "/"
-		}
-		return trimmed
+	if idx := strings.LastIndexByte(name, '/'); idx >= 0 {
+		return name[:idx+1]
 	}
-	return lewpath.New(name).Parent().String()
+	return "./"
+}
+
+// dirPart is dirOf without the trailing slash, as used by automatic variables
+// like $@D and function output that expects a directory name.
+func dirPart(name string) string {
+	dir := dirOf(name)
+	if dir == "/" {
+		return "/"
+	}
+	return strings.TrimSuffix(dir, "/")
 }
 
 func notDir(name string) string {
