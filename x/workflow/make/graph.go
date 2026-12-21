@@ -376,17 +376,41 @@ func (f *File) recipes(lines []string, auto map[string]string) ([]workflow.Comma
 		if err != nil {
 			return nil, err
 		}
-		// $(Q) expands to @. GNU make strips that prefix after expansion.
-		expanded, ign := recipeText(strings.TrimLeft(expanded, " \t"))
-		if ign {
-			ignore = true
+		// A macro can expand to several recipe lines. Split unescaped newlines
+		// and strip prefixes on each line, keeping backslash continuations.
+		for _, part := range splitRecipeText(expanded) {
+			part, ign := recipeText(part)
+			if ign {
+				ignore = true
+			}
+			if strings.TrimSpace(part) == "" {
+				continue
+			}
+			out = append(out, workflow.Command{Text: part, Ignore: ignore})
 		}
-		if strings.TrimSpace(expanded) == "" {
-			continue
-		}
-		out = append(out, workflow.Command{Text: expanded, Ignore: ignore})
 	}
 	return out, nil
+}
+
+func splitRecipeText(text string) []string {
+	var out []string
+	start := 0
+	for i := 0; i < len(text); i++ {
+		if text[i] != '\n' {
+			continue
+		}
+		backslashes := 0
+		for j := i - 1; j >= start && text[j] == '\\'; j-- {
+			backslashes++
+		}
+		if backslashes%2 == 1 {
+			continue
+		}
+		out = append(out, text[start:i])
+		start = i + 1
+	}
+	out = append(out, text[start:])
+	return out
 }
 
 func recipeText(line string) (string, bool) {

@@ -345,6 +345,23 @@ func (f *File) withCall(name string, args []string, fn func() error) error {
 // shell runs script. A non-zero exit still returns the output, matching
 // GNU make. A cancelled context is returned so the load stops with it.
 // makeShell is the text passed to sh -c. Git bash treats \ as an escape.
+// unescapeComment turns \# into a literal # in an assignment value.
+func unescapeComment(value string) string {
+	if !strings.Contains(value, `\#`) {
+		return value
+	}
+	var b strings.Builder
+	for i := 0; i < len(value); i++ {
+		if value[i] == '\\' && i+1 < len(value) && value[i+1] == '#' {
+			b.WriteByte('#')
+			i++
+			continue
+		}
+		b.WriteByte(value[i])
+	}
+	return b.String()
+}
+
 func makeShell(script string) string {
 	if runtime.GOOS != "windows" {
 		return script

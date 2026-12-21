@@ -780,3 +780,46 @@ all:
 	assert.Contains(t, text, "echo hi")
 	assert.NotContains(t, strings.TrimSpace(text), "@echo")
 }
+
+func TestMacroExpandsToSeparateRecipeLines(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define body
+	@echo one
+	@:
+	@:
+endef
+all:
+	$(call body)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	cmds := stepCommands(t, g.Steps[0])
+	require.Len(t, cmds, 3)
+	assert.Equal(t, "echo one", cmds[0].Text)
+	assert.Equal(t, ":", cmds[1].Text)
+	assert.Equal(t, ":", cmds[2].Text)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+}
+
+func TestEscapedHashInAssignment(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+TEXT = \#include <x>
+all:
+	echo "$(TEXT)" > out
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[0]), `"#include <x>"`)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "out"))
+	require.NoError(t, err)
+	assert.Equal(t, "#include <x>\n", string(data))
+}
