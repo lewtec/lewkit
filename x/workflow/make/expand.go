@@ -441,6 +441,8 @@ func patsubstWord(pattern, repl, word string) string {
 }
 
 func stemOf(pattern, name string) (string, bool) {
+	pattern = trimDotSlash(pattern)
+	name = trimDotSlash(name)
 	i := strings.IndexByte(pattern, '%')
 	if i < 0 {
 		if pattern == name {
@@ -456,6 +458,13 @@ func stemOf(pattern, name string) (string, bool) {
 		return "", false
 	}
 	return name[len(pre) : len(name)-len(suf)], true
+}
+
+func trimDotSlash(s string) string {
+	for strings.HasPrefix(s, "./") {
+		s = s[2:]
+	}
+	return s
 }
 
 func applyStem(words []string, stem string) []string {

@@ -865,3 +865,24 @@ all:
 	require.NoError(t, err)
 	assert.Equal(t, "one\ntwo\n", string(data))
 }
+
+func TestDotSlashPatternMatches(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "bounds.c", "")
+	writeFile(t, dir, "Makefile", `
+obj := .
+all: bounds.s
+$(obj)/%.s: $(obj)/%.c FORCE
+	echo $< > $@
+FORCE:
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), []string{"all"})
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, []string{"all"})
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "bounds.s"))
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "bounds.c")
+}
