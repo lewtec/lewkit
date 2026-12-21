@@ -741,3 +741,23 @@ endif
 	assert.Contains(t, text, "echo active")
 	assert.NotContains(t, text, "echo inactive")
 }
+
+func TestConditionalAfterInlineRecipe(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+KERNELRELEASE = $(file < missing)
+$(sort a b): . ;
+ifeq ($(origin KERNELRELEASE),file)
+VAL := yes
+else
+VAL := no
+endif
+all:
+	echo $(VAL)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), []string{"all"})
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[len(g.Steps)-1]), "yes")
+}

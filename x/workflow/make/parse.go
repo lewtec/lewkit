@@ -590,19 +590,35 @@ func (f *File) collectRecipeLines(path, src string, n treesitter.Node, lines *[]
 		*lines = append(*lines, strings.TrimRight(nodeText(src, n), "\n"))
 		return nil
 	}
-	for _, c := range namedChildren(n) {
-		switch c.Type() {
-		case "recipe_line":
-			*lines = append(*lines, strings.TrimRight(nodeText(src, c), "\n"))
-		case "conditional":
-			if err := f.collectConditionalRecipe(path, src, c, lines); err != nil {
-				return err
-			}
-		default:
-			if err := f.collectRecipeLines(path, src, c, lines); err != nil {
-				return err
-			}
+	return f.collectRecipeNodes(path, src, n, lines)
+}
+
+func (f *File) collectRecipeNodes(path, src string, n treesitter.Node, lines *[]string) error {
+	for i := uint32(0); i < n.ChildCount(); i++ {
+		if n.FieldNameForChild(i) == "condition" {
+			continue
 		}
+		c := n.Child(i)
+		if c == nil || c.IsNull() || !c.IsNamed() {
+			continue
+		}
+		if err := f.collectRecipeNode(path, src, c, lines); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f *File) collectRecipeNode(path, src string, n treesitter.Node, lines *[]string) error {
+	switch n.Type() {
+	case "recipe_line":
+		*lines = append(*lines, strings.TrimRight(nodeText(src, n), "\n"))
+	case "conditional":
+		return f.collectConditionalRecipe(path, src, n, lines)
+	case "elsif_directive", "else_directive":
+		return f.collectRecipeNodes(path, src, n, lines)
+	default:
+		return f.walkNode(f.ctx, path, src, n, originFile)
 	}
 	return nil
 }
@@ -643,7 +659,7 @@ func (f *File) collectConditionalRecipe(path, src string, n treesitter.Node, lin
 				taken = true
 			}
 			if active {
-				if err := f.collectRecipeLines(path, src, c, lines); err != nil {
+				if err := f.collectRecipeNode(path, src, c, lines); err != nil {
 					return err
 				}
 			}
@@ -654,13 +670,13 @@ func (f *File) collectConditionalRecipe(path, src string, n treesitter.Node, lin
 			active = !taken
 			taken = true
 			if active {
-				if err := f.collectRecipeLines(path, src, c, lines); err != nil {
+				if err := f.collectRecipeNode(path, src, c, lines); err != nil {
 					return err
 				}
 			}
 		default:
 			if active {
-				if err := f.collectRecipeLines(path, src, c, lines); err != nil {
+				if err := f.collectRecipeNode(path, src, c, lines); err != nil {
 					return err
 				}
 			}
