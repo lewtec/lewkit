@@ -19,17 +19,22 @@ type resolved struct {
 	recipe  []string
 	stem    string
 	outputs []string
-	group   *rule
+	pattern *patternSpec
+}
+
+type patternKey struct {
+	pattern *patternSpec
+	stem    string
 }
 
 type builder struct {
-	f          *File
-	steps      map[string]*workflow.Step
-	order      []string
-	visiting   map[string]bool
-	done       map[string]bool
-	alias      map[string]string
-	groupSteps map[string]string
+	f        *File
+	steps    map[string]*workflow.Step
+	order    []string
+	visiting map[string]bool
+	done     map[string]bool
+	alias    map[string]string
+	groups   map[patternKey]string
 }
 
 // Graph resolves targets into a workflow graph. An empty list builds the
@@ -47,12 +52,12 @@ func (f *File) Graph(ctx context.Context, targets []string) (workflow.Graph, err
 		return workflow.Graph{}, fmt.Errorf("make: %w", workflow.ErrNoTarget)
 	}
 	b := &builder{
-		f:          f,
-		steps:      map[string]*workflow.Step{},
-		visiting:   map[string]bool{},
-		done:       map[string]bool{},
-		alias:      map[string]string{},
-		groupSteps: map[string]string{},
+		f:        f,
+		steps:    map[string]*workflow.Step{},
+		visiting: map[string]bool{},
+		done:     map[string]bool{},
+		alias:    map[string]string{},
+		groups:   map[patternKey]string{},
 	}
 	for _, target := range targets {
 		if err := b.need(target); err != nil {
@@ -104,15 +109,15 @@ func (b *builder) need(target string) error {
 		}
 		return fmt.Errorf("make: %w: %s", ErrNoRule, target)
 	}
-	if spec.group != nil {
-		key := fmt.Sprintf("%p:%s", spec.group, spec.stem)
-		if canon, ok := b.groupSteps[key]; ok {
+	if spec.pattern != nil {
+		key := patternKey{pattern: spec.pattern, stem: spec.stem}
+		if canon, ok := b.groups[key]; ok {
 			b.alias[target] = canon
 			b.visiting[target] = false
 			b.done[target] = true
 			return nil
 		}
-		b.groupSteps[key] = target
+		b.groups[key] = target
 		for _, out := range spec.outputs {
 			if out != target {
 				b.alias[out] = target
@@ -164,22 +169,23 @@ func (f *File) ruleFor(target string) *resolved {
 
 func (f *File) matchPattern(target string) *resolved {
 	stack := map[string]bool{target: true}
-	for _, pat := range f.patterns {
+	for i := range f.patterns {
+		pat := &f.patterns[i]
 		if pat.body == nil {
 			continue
 		}
-		stem, ok := matchPatternTargets(pat, target)
+		stem, ok := pat.match(target)
 		if !ok {
 			continue
 		}
 		prereqs := applyStem(pat.body.prereqs, stem)
-		good := f.prereqsMakeable(prereqs, stack, pat.target == "%")
+		good := f.prereqsMakeable(prereqs, stack, pat.targets[0] == "%")
 		if !good {
 			continue
 		}
-		outputs := []string{strings.ReplaceAll(pat.target, "%", stem)}
-		for _, extra := range pat.extra {
-			outputs = append(outputs, strings.ReplaceAll(extra, "%", stem))
+		outputs := make([]string, 0, len(pat.targets))
+		for _, name := range pat.targets {
+			outputs = append(outputs, strings.ReplaceAll(name, "%", stem))
 		}
 		return &resolved{
 			prereqs: prereqs,
@@ -187,18 +193,15 @@ func (f *File) matchPattern(target string) *resolved {
 			recipe:  pat.body.recipe,
 			stem:    stem,
 			outputs: outputs,
-			group:   pat.body,
+			pattern: pat,
 		}
 	}
 	return nil
 }
 
-func matchPatternTargets(pat pattern, target string) (string, bool) {
-	if stem, ok := stemOf(pat.target, target); ok {
-		return stem, true
-	}
-	for _, extra := range pat.extra {
-		if stem, ok := stemOf(extra, target); ok {
+func (p *patternSpec) match(target string) (string, bool) {
+	for _, name := range p.targets {
+		if stem, ok := stemOf(name, target); ok {
 			return stem, true
 		}
 	}
@@ -220,16 +223,17 @@ func (f *File) canMake(target string, visiting map[string]bool) bool {
 	}
 	visiting[target] = true
 	defer delete(visiting, target)
-	for _, pat := range f.patterns {
+	for i := range f.patterns {
+		pat := &f.patterns[i]
 		if pat.body == nil {
 			continue
 		}
-		stem, ok := matchPatternTargets(pat, target)
+		stem, ok := pat.match(target)
 		if !ok {
 			continue
 		}
 		prereqs := applyStem(pat.body.prereqs, stem)
-		if f.prereqsMakeable(prereqs, visiting, pat.target == "%") {
+		if f.prereqsMakeable(prereqs, visiting, pat.targets[0] == "%") {
 			return true
 		}
 	}

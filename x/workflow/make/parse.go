@@ -513,7 +513,7 @@ func (f *File) walkRule(path, src string, n treesitter.Node) error {
 			recipe:  append([]string{}, lines...),
 		}
 		if len(names) > 0 {
-			f.patterns = append(f.patterns, pattern{target: names[0], extra: append([]string{}, names[1:]...), body: body})
+			f.patterns = append(f.patterns, patternSpec{targets: append([]string{}, names...), body: body})
 		}
 		return nil
 	}

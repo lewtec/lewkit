@@ -58,10 +58,9 @@ type rule struct {
 	stem    string
 }
 
-type pattern struct {
-	target string
-	extra  []string
-	body   *rule
+type patternSpec struct {
+	targets []string
+	body    *rule
 }
 
 // File is a parsed makefile. Load reads it. Graph resolves targets.
@@ -75,7 +74,7 @@ type File struct {
 	exportAll  bool
 	oneshell   bool
 	explicit   map[string]*rule
-	patterns   []pattern
+	patterns   []patternSpec
 	targetVars []targetVar
 	phonies    map[string]bool
 	first      string
@@ -225,7 +224,7 @@ func (f *File) addBuiltins() {
 	}
 	for _, spec := range specs {
 		body := &rule{prereqs: []string{spec.pre}, recipe: []string{spec.recipe}}
-		f.patterns = append(f.patterns, pattern{target: spec.target, body: body})
+		f.patterns = append(f.patterns, patternSpec{targets: []string{spec.target}, body: body})
 	}
 }
 
