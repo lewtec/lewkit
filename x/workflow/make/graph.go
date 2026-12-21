@@ -391,6 +391,9 @@ func (f *File) recipes(lines []string, auto map[string]string) ([]workflow.Comma
 
 func recipeText(line string) (string, bool) {
 	i := 0
+	for i < len(line) && strings.ContainsRune(" \t\r\n", rune(line[i])) {
+		i++
+	}
 	ignore := false
 	for i < len(line) {
 		switch line[i] {

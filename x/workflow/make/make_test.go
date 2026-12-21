@@ -761,3 +761,22 @@ all:
 	require.NoError(t, err)
 	assert.Contains(t, commandText(t, g.Steps[len(g.Steps)-1]), "yes")
 }
+
+func TestAtPrefixAfterMultilineExpansion(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define body
+
+	@echo hi
+endef
+all:
+	$(call body)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	text := commandText(t, g.Steps[0])
+	assert.Contains(t, text, "echo hi")
+	assert.NotContains(t, strings.TrimSpace(text), "@echo")
+}
