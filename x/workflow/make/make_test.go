@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -825,6 +826,9 @@ all:
 }
 
 func TestDefineKeepsEscapedHashForShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Git sh echo handles \\# differently")
+	}
 	dir := t.TempDir()
 	writeFile(t, dir, "Makefile", `
 define body
