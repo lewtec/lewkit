@@ -79,6 +79,14 @@ func prepareSrc(src string) string {
 		logical, extra := joinContinued(lines, i)
 		rewritten, ok := rewriteMakeLine(logical)
 		if !ok {
+			if extra > 0 {
+				lines[i] = logical
+				for k := 1; k <= extra && i+k < len(lines); k++ {
+					lines[i+k] = ""
+				}
+				i += extra + 1
+				continue
+			}
 			i++
 			continue
 		}
@@ -209,10 +217,9 @@ func rewriteMakeLine(line string) (string, bool) {
 }
 
 // rawValue reports assignment text the grammar splits on. A shell pipeline
-// written as $$(...) is literal, but a nested $(...) before the pipe makes
-// the parser treat the pipe as syntax.
+// makes the parser treat the pipe as syntax.
 func rawValue(value string) bool {
-	return strings.Contains(value, "$$(") && strings.Contains(value, "|")
+	return strings.Contains(value, "|")
 }
 
 // rewriteEmptySubst fills an empty $(name:pat=) so the grammar keeps it.

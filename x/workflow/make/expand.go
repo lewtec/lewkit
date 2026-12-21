@@ -3,6 +3,7 @@ package make
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -147,7 +148,15 @@ func (f *File) expandRef(body string, auto map[string]string, depth int) (string
 		}
 		return patsubst(pat, rep, val), nil
 	}
-	return f.varValue(strings.TrimSpace(body), auto, depth)
+	name := strings.TrimSpace(body)
+	if strings.Contains(name, "$") {
+		expanded, err := f.expandDepth(name, auto, depth+1)
+		if err != nil {
+			return "", err
+		}
+		name = strings.TrimSpace(expanded)
+	}
+	return f.varValue(name, auto, depth)
 }
 
 func (f *File) varValue(name string, auto map[string]string, depth int) (string, error) {
@@ -189,7 +198,7 @@ func isFunc(name string) bool {
 		"firstword", "lastword", "dir", "notdir", "suffix", "basename",
 		"addprefix", "addsuffix", "join", "abspath", "realpath",
 		"foreach", "if", "or", "and", "call", "error", "warning",
-		"value", "origin", "info", "eval", "shell":
+		"value", "origin", "info", "eval", "shell", "file":
 		return true
 	default:
 		return false
@@ -204,6 +213,9 @@ func cutSubst(body string) (string, string, string, bool) {
 		case '$':
 			if i+1 < len(body) {
 				i++
+				if body[i] == '(' || body[i] == '{' {
+					depth++
+				}
 			}
 		case '(', '{':
 			depth++
@@ -261,7 +273,20 @@ func (f *File) callFunc(name, rest string, auto map[string]string, depth int) (s
 		_, err := f.expandDepth(rest, auto, depth+1)
 		return "", err
 	case "eval":
-		return "", ErrMakeEvalIsNotSupported
+		text, err := f.expandDepth(rest, auto, depth+1)
+		if err != nil {
+			return "", err
+		}
+		if err := f.parseSrc(f.ctx, f.path, text+"\n"); err != nil {
+			return "", err
+		}
+		return "", nil
+	case "file":
+		arg, err := f.expandDepth(rest, auto, depth+1)
+		if err != nil {
+			return "", err
+		}
+		return f.fnFile(arg)
 	case "shell":
 		arg, err := f.expandDepth(rest, auto, depth+1)
 		if err != nil {
@@ -269,12 +294,148 @@ func (f *File) callFunc(name, rest string, auto map[string]string, depth int) (s
 		}
 		return f.shell(arg)
 	default:
+		if multiArgFunc(name) {
+			parts := splitComma(rest)
+			for i := range parts {
+				v, err := f.expandDepth(parts[i], auto, depth+1)
+				if err != nil {
+					return "", err
+				}
+				parts[i] = v
+			}
+			return f.fnParts(name, parts)
+		}
 		arg, err := f.expandDepth(rest, auto, depth+1)
 		if err != nil {
 			return "", err
 		}
 		return f.fnText(name, arg)
 	}
+}
+
+func multiArgFunc(name string) bool {
+	switch name {
+	case "subst", "patsubst", "findstring", "filter", "filter-out",
+		"word", "wordlist", "addprefix", "addsuffix", "join":
+		return true
+	default:
+		return false
+	}
+}
+
+func funcArity(name string) int {
+	switch name {
+	case "subst", "patsubst", "wordlist":
+		return 3
+	case "findstring", "filter", "filter-out", "word", "addprefix", "addsuffix", "join":
+		return 2
+	default:
+		return 0
+	}
+}
+
+func (f *File) fnParts(name string, parts []string) (string, error) {
+	if n := funcArity(name); n > 0 && len(parts) > n {
+		parts = append(append([]string{}, parts[:n-1]...), strings.Join(parts[n-1:], ","))
+	}
+	switch name {
+	case "subst":
+		if len(parts) < 3 {
+			return "", nil
+		}
+		return strings.ReplaceAll(parts[2], parts[0], parts[1]), nil
+	case "patsubst":
+		if len(parts) < 3 {
+			return "", nil
+		}
+		return patsubst(parts[0], parts[1], parts[2]), nil
+	case "findstring":
+		if len(parts) < 2 {
+			return "", nil
+		}
+		if strings.Contains(parts[1], parts[0]) {
+			return parts[0], nil
+		}
+		return "", nil
+	case "filter":
+		if len(parts) < 2 {
+			return "", nil
+		}
+		return filterWords(parts[0], parts[1], false), nil
+	case "filter-out":
+		if len(parts) < 2 {
+			return "", nil
+		}
+		return filterWords(parts[0], parts[1], true), nil
+	case "word":
+		if len(parts) < 2 {
+			return "", nil
+		}
+		return wordAt(parts[0], parts[1]), nil
+	case "wordlist":
+		if len(parts) < 3 {
+			return "", nil
+		}
+		return wordList(parts[0], parts[1], parts[2]), nil
+	case "addprefix":
+		if len(parts) < 2 {
+			return "", nil
+		}
+		return mapWords(parts[1], func(w string) string { return parts[0] + w }), nil
+	case "addsuffix":
+		if len(parts) < 2 {
+			return "", nil
+		}
+		return mapWords(parts[1], func(w string) string { return w + parts[0] }), nil
+	case "join":
+		if len(parts) < 2 {
+			return "", nil
+		}
+		return joinWords(parts[0], parts[1]), nil
+	default:
+		return "", nil
+	}
+}
+
+func (f *File) fnFile(arg string) (string, error) {
+	s := strings.TrimSpace(arg)
+	for _, op := range []string{">>", ">", "<"} {
+		if !strings.HasPrefix(s, op) {
+			continue
+		}
+		rest := strings.TrimSpace(s[len(op):])
+		name, text, _ := strings.Cut(rest, ",")
+		name = strings.TrimSpace(name)
+		path := name
+		if !filepath.IsAbs(path) && f.dir != "" {
+			path = filepath.Join(f.dir, path)
+		}
+		switch op {
+		case "<":
+			data, err := os.ReadFile(path)
+			if err != nil {
+				if os.IsNotExist(err) {
+					return "", nil
+				}
+				return "", err
+			}
+			value := strings.TrimSuffix(string(data), "\n")
+			return strings.TrimSuffix(value, "\r"), nil
+		case ">":
+			return "", os.WriteFile(path, []byte(text), 0o644)
+		case ">>":
+			file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+			if err != nil {
+				return "", err
+			}
+			if _, err := file.WriteString(text); err != nil {
+				_ = file.Close()
+				return "", err
+			}
+			return "", file.Close()
+		}
+	}
+	return "", nil
 }
 
 func (f *File) fnText(name, arg string) (string, error) {

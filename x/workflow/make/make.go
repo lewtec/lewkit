@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/lewtec/lewkit/x/errs"
 	"github.com/lewtec/lewkit/x/workflow"
@@ -59,6 +60,7 @@ type rule struct {
 
 type pattern struct {
 	target string
+	extra  []string
 	body   *rule
 }
 
@@ -79,6 +81,7 @@ type File struct {
 	first      string
 	included   map[string]bool
 	missing    []missedInclude
+	expandMu   sync.Mutex
 }
 
 // Load reads path. work is the directory recipes run in; an empty work

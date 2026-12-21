@@ -378,7 +378,7 @@ func (f *File) walkInclude(ctx context.Context, path, src string, n treesitter.N
 	if err != nil {
 		return err
 	}
-	base := filepath.Dir(path)
+	base := f.dir
 	line := lineAt(src, n)
 	for _, item := range names {
 		if item == "" {
@@ -493,8 +493,8 @@ func (f *File) walkRule(path, src string, n treesitter.Node) error {
 			order:   append([]string{}, ord...),
 			recipe:  append([]string{}, lines...),
 		}
-		for _, name := range names {
-			f.patterns = append(f.patterns, pattern{target: name, body: body})
+		if len(names) > 0 {
+			f.patterns = append(f.patterns, pattern{target: names[0], extra: append([]string{}, names[1:]...), body: body})
 		}
 		return nil
 	}
@@ -533,7 +533,15 @@ func (f *File) walkStatic(path, src string, n, pat treesitter.Node, lines []stri
 		if !ok {
 			return syntax(path, lineAt(src, n), "target pattern does not match "+name)
 		}
-		setRecipe(f.touchExplicit(name, applyStem(pre, stem), applyStem(ord, stem), stem), lines)
+		var extraPre, extraOrd []string
+		if prev := f.explicit[name]; prev != nil {
+			extraPre = append([]string{}, prev.prereqs...)
+			extraOrd = append([]string{}, prev.order...)
+		}
+		r := f.touchExplicit(name, nil, nil, stem)
+		r.prereqs = append(applyStem(pre, stem), extraPre...)
+		r.order = append(applyStem(ord, stem), extraOrd...)
+		setRecipe(r, lines)
 	}
 	return nil
 }
