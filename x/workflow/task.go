@@ -75,18 +75,18 @@ func (c Command) Run(ctx context.Context, _ *taskgroup.Status) error {
 // String is the shell line, used as the step title when Desc is empty.
 func (c Command) String() string { return c.Text }
 
-// DeferredCommand expands to shell lines when the step runs, so recipes can
+// Thunk evaluates to shell lines when the step runs, so recipes can
 // read files produced by their inputs or order-only dependencies.
-type DeferredCommand struct {
-	Expand func(context.Context) ([]Command, error)
+type Thunk struct {
+	Eval func(context.Context) ([]Command, error)
 }
 
-// Run expands the recipe and runs each line in order.
-func (d DeferredCommand) Run(ctx context.Context, st *taskgroup.Status) error {
-	if d.Expand == nil {
+// Run evaluates the thunk and runs each line in order.
+func (t Thunk) Run(ctx context.Context, st *taskgroup.Status) error {
+	if t.Eval == nil {
 		return nil
 	}
-	cmds, err := d.Expand(ctx)
+	cmds, err := t.Eval(ctx)
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (d DeferredCommand) Run(ctx context.Context, st *taskgroup.Status) error {
 }
 
 // String names the deferred recipe in progress output.
-func (DeferredCommand) String() string { return "recipe" }
+func (Thunk) String() string { return "thunk" }
 
 // shLine is the text passed to sh -c. Git bash treats \ as an escape,
 // so a Windows path in a recipe is rewritten with slashes.

@@ -408,8 +408,8 @@ func expandTask(t *testing.T, task workflow.Task) []workflow.Command {
 	switch v := task.(type) {
 	case workflow.Command:
 		return []workflow.Command{v}
-	case workflow.DeferredCommand:
-		cmds, err := v.Expand(t.Context())
+	case workflow.Thunk:
+		cmds, err := v.Eval(t.Context())
 		require.NoError(t, err)
 		return cmds
 	default:

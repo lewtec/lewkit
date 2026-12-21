@@ -288,7 +288,7 @@ func (b *builder) emit(target string, spec *resolved) error {
 	var tasks []workflow.Task
 	if hasRecipe {
 		recipe := spec.recipe
-		tasks = append(tasks, workflow.DeferredCommand{Expand: func(context.Context) ([]workflow.Command, error) {
+		tasks = append(tasks, workflow.Thunk{Eval: func(context.Context) ([]workflow.Command, error) {
 			return b.expandRecipe(target, recipe, auto)
 		}})
 	}
