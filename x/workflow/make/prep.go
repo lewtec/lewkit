@@ -289,14 +289,8 @@ func fillEmptySubst(body string) string {
 // commaFunc reports functions whose commas separate arguments.
 // $(shell) keeps commas in the script, so it is not one of these.
 func commaFunc(name string) bool {
-	switch name {
-	case "if", "or", "and", "call", "foreach",
-		"subst", "patsubst", "filter", "filter-out", "findstring",
-		"wordlist", "join", "addprefix", "addsuffix":
-		return true
-	default:
-		return false
-	}
+	fn, ok := lookupBuiltin(name)
+	return ok && (fn.Arity() > 1 || fn.Arity() < 0)
 }
 
 // fillEmptyArgs gives an empty argument a value the grammar accepts.
