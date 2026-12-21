@@ -36,6 +36,7 @@ type targetVar struct {
 // a non-empty replacement parses, and $(subst x,x,) expands to nothing.
 func prepareSrc(src string) string {
 	src = rewriteEmptySubst(src)
+	src = rewriteAutoSubst(src)
 	lines := strings.Split(src, "\n")
 	depth := 0
 	inRecipe := false
@@ -313,6 +314,72 @@ func fillEmptyArgs(rest string) string {
 		}
 	}
 	return strings.Join(parts, ",")
+}
+
+func autoAlias(c byte) (string, bool) {
+	switch c {
+	case '@':
+		return "_lewkit_auto_at", true
+	case '%':
+		return "_lewkit_auto_pct", true
+	case '<':
+		return "_lewkit_auto_lt", true
+	case '?':
+		return "_lewkit_auto_q", true
+	case '^':
+		return "_lewkit_auto_caret", true
+	case '+':
+		return "_lewkit_auto_plus", true
+	case '/':
+		return "_lewkit_auto_slash", true
+	case '*':
+		return "_lewkit_auto_star", true
+	default:
+		return "", false
+	}
+}
+
+// rewriteAutoSubst hides automatic variable names in substitution references
+// such as $(<:%.dbg=%) that the tree-sitter grammar rejects.
+func rewriteAutoSubst(src string) string {
+	var b strings.Builder
+	for i := 0; i < len(src); i++ {
+		if src[i] != '$' || i+1 >= len(src) {
+			b.WriteByte(src[i])
+			continue
+		}
+		if src[i+1] == '$' {
+			b.WriteString("$$")
+			i++
+			continue
+		}
+		if src[i+1] != '(' && src[i+1] != '{' {
+			b.WriteByte(src[i])
+			continue
+		}
+		open := src[i+1]
+		closer := byte(')')
+		if open == '{' {
+			closer = '}'
+		}
+		body, end, err := scanClose(src, i+1, open, closer)
+		if err != nil {
+			b.WriteByte(src[i])
+			continue
+		}
+		body = rewriteAutoSubst(body)
+		if len(body) >= 2 && body[1] == ':' {
+			if alias, ok := autoAlias(body[0]); ok {
+				body = alias + body[1:]
+			}
+		}
+		b.WriteByte('$')
+		b.WriteByte(open)
+		b.WriteString(body)
+		b.WriteByte(closer)
+		i = end
+	}
+	return b.String()
 }
 
 func commentPad(comment string) string {

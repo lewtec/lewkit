@@ -906,3 +906,17 @@ dep:
 	_, err = os.Stat(filepath.Join(dir, "dep"))
 	require.NoError(t, err)
 }
+
+func TestAutomaticSubstReference(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "a.c", "")
+	writeFile(t, dir, "Makefile", `
+all: a.c
+	echo $(<:%.c=%.o)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[0]), "echo a.o")
+}
