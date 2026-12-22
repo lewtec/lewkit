@@ -2,7 +2,7 @@ package container
 
 import (
 	"os"
-	"strings"
+	"path/filepath"
 	"testing"
 
 	"github.com/lewtec/lewkit/x/cmd"
@@ -19,7 +19,7 @@ func TestParseVolumes(t *testing.T) {
 	require.True(t, volumes[1].ReadOnly)
 	require.False(t, volumes[2].ReadOnly)
 	for _, volume := range volumes {
-		require.True(t, strings.HasPrefix(volume.Host, "/"), volume.Host)
+		require.True(t, filepath.IsAbs(volume.Host), volume.Host)
 	}
 	for _, bad := range []string{"only", ":/data", "host:relative", "a:b:bad"} {
 		_, err := parseVolumes([]string{bad})

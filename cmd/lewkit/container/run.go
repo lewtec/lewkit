@@ -521,27 +521,28 @@ func mergeEnv(base []string, overrides []string) ([]string, error) {
 	return env, nil
 }
 
-// parseVolumes reads -v values: host:guest[:ro].
+// parseVolumes reads -v values: host:guest[:ro]. The mode and the guest
+// come off the right, so the host may hold a colon, as a Windows drive
+// does.
 func parseVolumes(values []string) ([]Volume, error) {
 	volumes := make([]Volume, 0, len(values))
 	for _, value := range values {
-		parts := strings.Split(value, ":")
+		spec := value
 		volume := Volume{}
-		switch len(parts) {
-		case 2:
-			volume.Host, volume.Guest = parts[0], parts[1]
-		case 3:
-			volume.Host, volume.Guest = parts[0], parts[1]
-			switch parts[2] {
+		if i := strings.LastIndex(spec, ":"); i >= 0 {
+			switch spec[i+1:] {
 			case "ro":
 				volume.ReadOnly = true
+				spec = spec[:i]
 			case "rw":
-			default:
-				return nil, fmt.Errorf("%w: %s", ErrInvalidVolume, value)
+				spec = spec[:i]
 			}
-		default:
+		}
+		i := strings.LastIndex(spec, ":")
+		if i < 0 {
 			return nil, fmt.Errorf("%w: %s", ErrInvalidVolume, value)
 		}
+		volume.Host, volume.Guest = spec[:i], spec[i+1:]
 		if volume.Host == "" || volume.Guest == "" || !path.IsAbs(volume.Guest) {
 			return nil, fmt.Errorf("%w: %s", ErrInvalidVolume, value)
 		}

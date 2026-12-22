@@ -633,6 +633,7 @@ func resolvePath(root string, parts []string, name string) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrLayer, err)
 		}
+		link = filepath.ToSlash(link)
 		if path.IsAbs(link) {
 			stack = stack[:0]
 		}

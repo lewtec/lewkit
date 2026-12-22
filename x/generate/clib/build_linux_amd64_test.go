@@ -17,9 +17,8 @@ import (
 )
 
 func TestDlopen(t *testing.T) {
-	repo := moduleRoot(t)
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/demo\n\ngo 1.27.0\n\nrequire github.com/lewtec/lewkit v0.0.0\n\nreplace github.com/lewtec/lewkit => "+repo+"\n"), 0o644))
+	writeFixtureModule(t, dir, "example.com/demo")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "add.h"), []byte(`
 #include <stdint.h>
 int32_t add(int32_t a, int32_t b);
@@ -89,14 +88,13 @@ int main(void) {
 }
 
 func TestPython(t *testing.T) {
-	repo := moduleRoot(t)
 	dir := t.TempDir()
 	for _, name := range []string{"api.h", "main.go", "gorun.py", "run.py"} {
 		buf, err := os.ReadFile(filepath.Join("testdata", "python", name))
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), buf, 0o644))
 	}
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/gorun\n\ngo 1.27.0\n\nrequire github.com/lewtec/lewkit v0.0.0\n\nreplace github.com/lewtec/lewkit => "+repo+"\n"), 0o644))
+	writeFixtureModule(t, dir, "example.com/gorun")
 	require.NoError(t, Run(t.Context(), Config{
 		File: filepath.Join(dir, "api.h"),
 		ABI:  "linux/amd64",
@@ -111,9 +109,8 @@ func TestPython(t *testing.T) {
 }
 
 func TestCrossLink(t *testing.T) {
-	repo := moduleRoot(t)
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/demo\n\ngo 1.27.0\n\nrequire github.com/lewtec/lewkit v0.0.0\n\nreplace github.com/lewtec/lewkit => "+repo+"\n"), 0o644))
+	writeFixtureModule(t, dir, "example.com/demo")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "add.h"), []byte("#include <stdint.h>\nint32_t add(int32_t a, int32_t b);\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644))
 	require.NoError(t, Run(t.Context(), Config{File: filepath.Join(dir, "add.h")}))
@@ -160,11 +157,10 @@ func TestCrossLink(t *testing.T) {
 // TestDesktopLink builds a Windows DLL and a Darwin dylib with the internal
 // linker and reads the export back. This host does not load either image.
 func TestDesktopLink(t *testing.T) {
-	repo := moduleRoot(t)
 	writeDemo := func(t *testing.T, abi string) string {
 		t.Helper()
 		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/demo\n\ngo 1.27.0\n\nrequire github.com/lewtec/lewkit v0.0.0\n\nreplace github.com/lewtec/lewkit => "+repo+"\n"), 0o644))
+		writeFixtureModule(t, dir, "example.com/demo")
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "add.h"), []byte("#include <stdint.h>\nint32_t add(int32_t a, int32_t b);\n"), 0o644))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644))
 		require.NoError(t, Run(t.Context(), Config{File: filepath.Join(dir, "add.h"), ABI: abi}))
@@ -351,4 +347,27 @@ func TestEntryLinks(t *testing.T) {
 			require.NoError(t, err, string(outb))
 		})
 	}
+}
+
+// writeFixtureModule writes a fixture go.mod that requires this repo at
+// the repo's own go version, so the go command needs no tidy.
+func writeFixtureModule(t *testing.T, dir, module string) {
+	t.Helper()
+	repo := moduleRoot(t)
+	mod := "module " + module + "\n\ngo " + moduleGoVersion(t) + "\n\nrequire github.com/lewtec/lewkit v0.0.0\n\nreplace github.com/lewtec/lewkit => " + repo + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o644))
+}
+
+// moduleGoVersion is the go directive of this repo's go.mod.
+func moduleGoVersion(t *testing.T) string {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(moduleRoot(t), "go.mod"))
+	require.NoError(t, err)
+	for line := range strings.Lines(string(body)) {
+		if version, ok := strings.CutPrefix(strings.TrimSpace(line), "go "); ok {
+			return strings.TrimSpace(version)
+		}
+	}
+	require.FailNow(t, "go directive not found in go.mod")
+	return ""
 }
