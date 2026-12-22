@@ -44,6 +44,7 @@ type root struct {
 	disasm        *disasmCmd
 	decomp        *decomp.Cmd
 	doctor        *doctorCmd
+	run           *workflowRunCmd
 	workflow      *workflowCmd
 	completion    *completionCmd
 	term          *term.Cmd

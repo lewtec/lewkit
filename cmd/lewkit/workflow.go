@@ -4,9 +4,11 @@ import (
 	"context"
 
 	"github.com/lewtec/lewkit/x/cmd"
+	"github.com/lewtec/lewkit/x/entry"
 	"github.com/lewtec/lewkit/x/taskgroup"
 	"github.com/lewtec/lewkit/x/taskgroup/progress"
 	"github.com/lewtec/lewkit/x/workflow"
+	"github.com/lewtec/lewkit/x/workflow/driver"
 	makefile "github.com/lewtec/lewkit/x/workflow/make"
 	"github.com/lewtec/lewkit/x/workflow/ninja"
 )
@@ -35,6 +37,12 @@ func (c *workflowMakeCmd) Run(ctx context.Context) error {
 	assigns, targets := makefile.ParseArgs(cmd.Values(c.rest))
 	file := workflow.Join(c.dir.Value(), c.file.Value())
 	dir := c.dir.Value()
+	if driver.Interactive(ctx) {
+		return entry.RunAfterView(ctx, func(after context.Context) error {
+			ictx := driver.WithInteractive(context.WithoutCancel(after))
+			return driver.RunMake(ictx, file, dir, assigns, targets)
+		})
+	}
 	return onSession(ctx, "make", targets, func(ctx context.Context, st *taskgroup.Status) (workflow.Graph, error) {
 		st.Update(file)
 		parsed, err := makefile.Load(ctx, file, dir, assigns, targets)
@@ -80,6 +88,12 @@ func (c *workflowNinjaCmd) Run(ctx context.Context) error {
 	targets := cmd.Values(c.rest)
 	file := workflow.Join(c.dir.Value(), c.file.Value())
 	dir := c.dir.Value()
+	if driver.Interactive(ctx) {
+		return entry.RunAfterView(ctx, func(after context.Context) error {
+			ictx := driver.WithInteractive(context.WithoutCancel(after))
+			return driver.RunNinja(ictx, file, dir, targets)
+		})
+	}
 	return onSession(ctx, "ninja", targets, func(ctx context.Context, st *taskgroup.Status) (workflow.Graph, error) {
 		st.Update(file)
 		parsed, err := ninja.Load(ctx, file, dir)
