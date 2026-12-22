@@ -234,6 +234,8 @@ github.com/docker/go-units v0.5.0 h1:69rxXcBk27SvSaaxTtLh/8llcHD8vYHT7WSdRZ/jvr4
 github.com/docker/go-units v0.5.0/go.mod h1:fgPhTUdO+D/Jk86RDLlptpiXQzgHJF7gydDDbaIK4Dk=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
+github.com/ekesti/limn v0.2.1 h1:HjlNGXAu05poSwfUdkmMgQH/a3CGEttm4eMbpZfafYo=
+github.com/ekesti/limn v0.2.1/go.mod h1:c0wd7hCO74/XSr+D9FlufkEFa+9dZxYfV02iVuWbYt4=
 github.com/elliotwutingfeng/asciiset v0.0.0-20260129054604-cfde2086bc57 h1:x5yxNrq8XffV/OoNUeFPM6hxHVi5OTspSTBxr/9pemg=
 github.com/elliotwutingfeng/asciiset v0.0.0-20260129054604-cfde2086bc57/go.mod h1:GLo/8fDswSAniFG+BFIaiSPcK610jyzgEhWYPQwuQdw=
 github.com/emicklei/proto v1.14.3 h1:zEhlzNkpP8kN6utonKMzlPfIvy82t5Kb9mufaJxSe1Q=
@@ -417,6 +419,8 @@ github.com/lewtec/leaven-tree-sitter/grammar/json v0.0.0-20260927175155-6b7c6c64
 github.com/lewtec/leaven-tree-sitter/grammar/json v0.0.0-20260927175155-6b7c6c643bc9/go.mod h1:d347ipdlOhfOBhKfyPSw22KMhKQ3VZZV2wgs2R9DYfo=
 github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20260927191427-b55c533d023c h1:ZeHHv646GYjOU5DPnqAvbnE4MnT3mAXN2dPWljs7BNY=
 github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20260927191427-b55c533d023c/go.mod h1:IB7OVNZwS8puiE6bD8zgRaaJK5J1+3iOwPtPh7TfSII=
+github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20261205213452-a6682fd6edd6 h1:WY1M5GjkVt0w+s+fJa5lT4WxQlVGvzsntj49YwfRvoQ=
+github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20261205213452-a6682fd6edd6/go.mod h1:IB7OVNZwS8puiE6bD8zgRaaJK5J1+3iOwPtPh7TfSII=
 github.com/lewtec/modot v0.0.0-20261020161205-5cb361113ead h1:wxMPD2JbMFvAkr24OvYWQnwTclulkpOyJFHS6pWw8VY=
 github.com/lewtec/modot v0.0.0-20261020161205-5cb361113ead/go.mod h1:A7kCEjkvrYR40m4gc9P4g3ffFnqD4T8Yf+jcrTBihX0=
 github.com/lewtec/wazero-tree-sitter/grammar v0.0.0-20260927175003-766673523e06 h1:qYGqfJ5fiQeRfSxsvcOwVbADQsZy8raGYr6l1EpaaOc=

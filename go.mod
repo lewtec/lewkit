@@ -20,6 +20,7 @@ require (
 	github.com/dave/jennifer v1.7.1
 	github.com/diskfs/go-diskfs v1.9.4
 	github.com/ebitengine/purego v0.11.0
+	github.com/ekesti/limn v0.2.1
 	github.com/fetchurl/fetchurl v0.0.0-20261126183759-6078723f370c
 	github.com/getsentry/sentry-go v0.49.0
 	github.com/getsops/sops/v3 v3.10.2
@@ -37,7 +38,7 @@ require (
 	github.com/lewtec/leaven-tree-sitter/grammar v0.0.0-20260927175155-6b7c6c643bc9
 	github.com/lewtec/leaven-tree-sitter/grammar/c v0.0.0-20260927191427-b55c533d023c
 	github.com/lewtec/leaven-tree-sitter/grammar/json v0.0.0-20260927175155-6b7c6c643bc9
-	github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20260927191427-b55c533d023c
+	github.com/lewtec/leaven-tree-sitter/grammar/make v0.0.0-20261205213452-a6682fd6edd6
 	github.com/lewtec/wazero-tree-sitter/grammar v0.0.0-20260927175003-766673523e06
 	github.com/lewtec/wazero-tree-sitter/grammar/json v0.0.0-20260927175003-766673523e06
 	github.com/lucasew/orvalho v0.0.0-20260720233020-b4936fd61914

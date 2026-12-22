@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/lewtec/lewkit/x/errs"
 	"github.com/lewtec/lewkit/x/workflow"
@@ -57,9 +58,9 @@ type rule struct {
 	stem    string
 }
 
-type pattern struct {
-	target string
-	body   *rule
+type patternSpec struct {
+	targets []string
+	body    *rule
 }
 
 // File is a parsed makefile. Load reads it. Graph resolves targets.
@@ -73,12 +74,13 @@ type File struct {
 	exportAll  bool
 	oneshell   bool
 	explicit   map[string]*rule
-	patterns   []pattern
+	patterns   []patternSpec
 	targetVars []targetVar
 	phonies    map[string]bool
 	first      string
 	included   map[string]bool
 	missing    []missedInclude
+	expandMu   sync.Mutex
 }
 
 // Load reads path. work is the directory recipes run in; an empty work
@@ -222,7 +224,7 @@ func (f *File) addBuiltins() {
 	}
 	for _, spec := range specs {
 		body := &rule{prereqs: []string{spec.pre}, recipe: []string{spec.recipe}}
-		f.patterns = append(f.patterns, pattern{target: spec.target, body: body})
+		f.patterns = append(f.patterns, patternSpec{targets: []string{spec.target}, body: body})
 	}
 }
 

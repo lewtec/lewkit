@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/lewtec/lewkit/x/errs"
+	"github.com/lewtec/lewkit/x/test"
 	"github.com/lewtec/lewkit/x/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -86,13 +88,13 @@ all:
 	g, err := f.Graph(t.Context(), nil)
 	require.NoError(t, err)
 	got := commandText(t, g.Steps[0])
-	assert.Contains(t, got, "src|foo.c|.c|src/foo.tar|")
+	assert.Contains(t, got, "src/|foo.c|.c|src/foo.tar|")
 	assert.Contains(t, got, filepath.Join(dir, "foo.c"))
 	d, base := splitDF("src/foo.c")
 	assert.Equal(t, "src", d)
 	assert.Equal(t, "foo.c", base)
-	assert.Equal(t, ".", dirOf("foo.c"))
-	assert.Equal(t, "a/b", dirOf("a/b/"))
+	assert.Equal(t, "./", dirOf("foo.c"))
+	assert.Equal(t, "a/b/", dirOf("a/b/"))
 	assert.Equal(t, "", notDir("a/b/"))
 	assert.Equal(t, "", suffixOf(".bashrc"))
 }
@@ -229,11 +231,10 @@ all:
 	require.NoError(t, err)
 	g, err := f.Graph(t.Context(), nil)
 	require.NoError(t, err)
-	require.Len(t, g.Steps[0].Tasks, 2)
-	assert.Equal(t, "echo", strings.TrimSpace(commandText(t, g.Steps[0])))
-	second, ok := g.Steps[0].Tasks[1].(workflow.Command)
-	require.True(t, ok)
-	assert.Contains(t, second.Text, "yes")
+	cmds := stepCommands(t, g.Steps[0])
+	require.Len(t, cmds, 2)
+	assert.Equal(t, "echo", strings.TrimSpace(cmds[0].Text))
+	assert.Contains(t, cmds[1].Text, "yes")
 }
 
 func TestShellBalancedParens(t *testing.T) {
@@ -279,9 +280,7 @@ all:
 	g, err := f.Graph(t.Context(), nil)
 	require.NoError(t, err)
 	var got strings.Builder
-	for _, task := range g.Steps[0].Tasks {
-		cmd, ok := task.(workflow.Command)
-		require.True(t, ok)
+	for _, cmd := range stepCommands(t, g.Steps[0]) {
 		got.WriteString(cmd.Text)
 		got.WriteByte('\n')
 	}
@@ -406,12 +405,40 @@ b: a
 	require.ErrorIs(t, err, errs.ErrCycle)
 }
 
+func expandTask(t *testing.T, task workflow.Task) []workflow.Command {
+	t.Helper()
+	switch v := task.(type) {
+	case workflow.Command:
+		return []workflow.Command{v}
+	case workflow.Thunk:
+		cmds, err := v.Eval(t.Context())
+		require.NoError(t, err)
+		return cmds
+	default:
+		require.FailNowf(t, "unexpected task", "%T", task)
+		return nil
+	}
+}
+
+func stepCommands(t *testing.T, step workflow.Step) []workflow.Command {
+	t.Helper()
+	var out []workflow.Command
+	for _, task := range step.Tasks {
+		out = append(out, expandTask(t, task)...)
+	}
+	return out
+}
+
 func commandText(t *testing.T, step workflow.Step) string {
 	t.Helper()
 	require.NotEmpty(t, step.Tasks)
-	cmd, ok := step.Tasks[0].(workflow.Command)
-	require.True(t, ok)
-	return cmd.Text
+	cmds := stepCommands(t, step)
+	require.NotEmpty(t, cmds)
+	var out []string
+	for _, cmd := range cmds {
+		out = append(out, cmd.Text)
+	}
+	return strings.Join(out, "\n")
 }
 
 func TestEmptyVPATHDoesNotSwallow(t *testing.T) {
@@ -534,4 +561,431 @@ func TestShellStopsWhenContextCancels(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		require.FailNow(t, fmt.Sprint("$(shell) kept running after cancel"))
 	}
+}
+
+func TestEvalDefinesRules(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define rule
+$(1):
+	echo $(1) > $(1)
+endef
+$(foreach c, generated, $(eval $(call rule,$(c))))
+all: generated
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "generated"))
+	require.NoError(t, err)
+	assert.Equal(t, "generated\n", string(data))
+}
+
+func TestSubstWithCommaVariable(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+comma := ,
+all:
+	echo $(subst $(comma),_,a,b)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[0]), "a_b")
+}
+
+func TestMultilineAssignmentWithPipe(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+combo = \
+	if true | cat; then \
+		echo joined; \
+	fi
+all:
+	echo $(combo)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[0]), "joined")
+}
+
+func TestIncludeResolvesFromWorkDir(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "inc.mk", "VALUE := from-root\n")
+	writeFile(t, dir, "sub/Makefile", "include inc.mk\nall:\n\techo $(VALUE)\n")
+	f, err := Load(t.Context(), filepath.Join(dir, "sub/Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[0]), "from-root")
+}
+
+func TestStaticPatternKeepsSourceFirst(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "a.c", "")
+	writeFile(t, dir, "a.h", "")
+	writeFile(t, dir, "Makefile", `
+%.o: %.c FORCE
+	echo $< > $@
+a.o: a.h
+FORCE:
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), []string{"a.o"})
+	require.NoError(t, err)
+	require.Len(t, g.Steps, 2)
+	assert.Contains(t, commandText(t, g.Steps[1]), "echo a.c > a.o")
+}
+
+func TestMultiTargetPatternIsSingleStep(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "foo.y", "")
+	writeFile(t, dir, "Makefile", `
+all: foo.tab.c foo.tab.h
+%.tab.c %.tab.h: %.y FORCE
+	echo gen > $(basename $@).c; echo gen > $(basename $@).h
+FORCE:
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	for _, name := range []string{"foo.tab.c", "foo.tab.h"} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		require.NoError(t, err)
+		assert.Equal(t, "gen\n", string(data))
+	}
+}
+
+func TestRecipeReadsOrderOnlyOutput(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+all: | flags
+	echo $(file < flags) > out
+flags:
+	echo hello > flags
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), []string{"all"})
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, []string{"all"})
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "out"))
+	require.NoError(t, err)
+	assert.Equal(t, "hello\n", string(data))
+}
+
+func TestPhonyPrerequisiteWithoutRuleMatchesPattern(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+%config: helper FORCE
+	echo config
+.PHONY: helper FORCE
+FORCE:
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, []string{"MAKECMDGOALS=defconfig"}, []string{"defconfig"})
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), []string{"defconfig"})
+	require.NoError(t, err)
+	found := false
+	for _, step := range g.Steps {
+		if step.Name == "defconfig" {
+			found = true
+			assert.Contains(t, commandText(t, step), "echo config")
+		}
+	}
+	assert.True(t, found)
+}
+
+func TestDefineNewlineValue(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define newline
+
+
+endef
+all:
+	echo $(subst $(newline),_,a$(newline)b)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[0]), "a_b")
+}
+
+func TestConditionalRecipeLines(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+FLAG := yes
+all:
+ifeq ($(FLAG),yes)
+	echo active
+else
+	echo inactive
+endif
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	text := commandText(t, g.Steps[0])
+	assert.Contains(t, text, "echo active")
+	assert.NotContains(t, text, "echo inactive")
+}
+
+func TestConditionalAfterInlineRecipe(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+KERNELRELEASE = $(file < missing)
+$(sort a b): . ;
+ifeq ($(origin KERNELRELEASE),file)
+VAL := yes
+else
+VAL := no
+endif
+all:
+	echo $(VAL)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), []string{"all"})
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[len(g.Steps)-1]), "yes")
+}
+
+func TestAtPrefixAfterMultilineExpansion(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define body
+
+	@echo hi
+endef
+all:
+	$(call body)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	text := commandText(t, g.Steps[0])
+	assert.Contains(t, text, "echo hi")
+	assert.NotContains(t, strings.TrimSpace(text), "@echo")
+}
+
+func TestMacroExpandsToSeparateRecipeLines(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define body
+	@echo one
+	@:
+	@:
+endef
+all:
+	$(call body)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	cmds := stepCommands(t, g.Steps[0])
+	require.Len(t, cmds, 3)
+	assert.Equal(t, "echo one", cmds[0].Text)
+	assert.Equal(t, ":", cmds[1].Text)
+	assert.Equal(t, ":", cmds[2].Text)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+}
+
+func TestEscapedHashInAssignment(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+TEXT = \#include <x>
+all:
+	echo "$(TEXT)" > out
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[0]), `"#include <x>"`)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "out"))
+	require.NoError(t, err)
+	assert.Equal(t, "#include <x>\n", string(data))
+}
+
+func TestDefineKeepsEscapedHashForShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		test.Skip(t, "Git sh echo handles \\# differently")
+	}
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define body
+	echo \#define FOO 1
+endef
+all:
+	$(call body) > out
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "out"))
+	require.NoError(t, err)
+	assert.Equal(t, "#define FOO 1\n", string(data))
+}
+
+func TestDefineContinuationCollapsesToSpace(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+define body
+	echo one; \
+	echo two
+endef
+all:
+	{ $(call body); } > out
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.NotContains(t, commandText(t, g.Steps[0]), "\\\n")
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "out"))
+	require.NoError(t, err)
+	assert.Equal(t, "one\ntwo\n", string(data))
+}
+
+func TestDotSlashPatternMatches(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "bounds.c", "")
+	writeFile(t, dir, "Makefile", `
+obj := .
+all: bounds.s
+$(obj)/%.s: $(obj)/%.c FORCE
+	echo $< > $@
+FORCE:
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), []string{"all"})
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, []string{"all"})
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "bounds.s"))
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "bounds.c")
+}
+
+func TestDotSlashDefaultGoal(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+obj := .
+$(obj)/: dep
+	@:
+dep:
+	echo hi > dep
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, g.Defaults, "./")
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	_, err = os.Stat(filepath.Join(dir, "dep"))
+	require.NoError(t, err)
+}
+
+func TestAutomaticSubstReference(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "a.c", "")
+	writeFile(t, dir, "Makefile", `
+all: a.c
+	echo $(<:%.c=%.o)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Contains(t, commandText(t, g.Steps[0]), "echo a.o")
+}
+
+func TestAutomaticDirFileModifiersPerWord(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "sub/a.lds", "")
+	writeFile(t, dir, "sub/b.c", "")
+	writeFile(t, dir, "Makefile", `
+all: sub/a.lds sub/b.c
+	echo $(^F) / $(^D)
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	text := commandText(t, g.Steps[0])
+	assert.Contains(t, text, "a.lds b.c")
+	assert.Contains(t, text, "sub sub")
+}
+
+func TestTargetSpecificVarsInheritToPrereqs(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+all: parent
+parent: child
+	@:
+child:
+	echo $(FLAG) > out
+parent: FLAG := inherited
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), nil)
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, nil)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "out"))
+	require.NoError(t, err)
+	assert.Equal(t, "inherited\n", string(data))
+}
+
+func TestConditionalAtEOFWithoutNewline(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", "ifneq ($(X),)\nVAL := a\nendif")
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	require.Nil(t, f.vars["VAL"])
+}
+
+func TestDotSlashTargetsNormalize(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "Makefile", `
+all: ./foo
+./foo:
+	echo hi > foo
+`)
+	f, err := Load(t.Context(), filepath.Join(dir, "Makefile"), dir, nil, nil)
+	require.NoError(t, err)
+	g, err := f.Graph(t.Context(), []string{"all"})
+	require.NoError(t, err)
+	_, err = workflow.Run(t.Context(), g, []string{"all"})
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "foo"))
+	require.NoError(t, err)
+	assert.Equal(t, "hi\n", string(data))
 }
