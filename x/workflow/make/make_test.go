@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/lewtec/lewkit/x/errs"
+	"github.com/lewtec/lewkit/x/test"
 	"github.com/lewtec/lewkit/x/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -827,7 +828,7 @@ all:
 
 func TestDefineKeepsEscapedHashForShell(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Git sh echo handles \\# differently")
+		test.Skip(t, "Git sh echo handles \\# differently")
 	}
 	dir := t.TempDir()
 	writeFile(t, dir, "Makefile", `
