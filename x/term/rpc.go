@@ -22,9 +22,10 @@ const maxFrame = 32 << 20
 var frameReader = protodelim.UnmarshalOptions{MaxSize: maxFrame}
 
 // Serve accepts RPC connections until ctx is cancelled.
+// A context that is already cancelled is a clean stop, not an error.
 func (s *Session) Serve(ctx context.Context, listener net.Listener) error {
-	if err := ctx.Err(); err != nil {
-		return err
+	if ctx.Err() != nil {
+		return nil
 	}
 	go func() {
 		<-ctx.Done()
