@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/lewtec/lewkit/x/cmd"
+	"github.com/lewtec/lewkit/x/entry"
 	"github.com/lewtec/lewkit/x/release"
 	"github.com/lewtec/lewkit/x/test"
 	"github.com/lewtec/lewkit/x/workflow/driver"
@@ -21,6 +22,33 @@ func TestRunUsage(t *testing.T) {
 	assert.Contains(t, text, "provider workflow steps")
 	assert.Contains(t, text, "make:target")
 	assert.Contains(t, text, "mise:task")
+}
+
+func TestRunDefersTerminalOnlyWithInteractiveFlag(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		test.Skip(t, "fixture uses a POSIX shell")
+	}
+	dir := t.TempDir()
+
+	app := cmd.ParseOK[cmd.App[root]](t, "run", "-C", dir, "x:echo plain > plain.txt")
+	require.NoError(t, entry.Run(t.Context(), func(ctx context.Context) error {
+		require.NoError(t, app.Args.run.Run(ctx))
+		data, err := os.ReadFile(filepath.Join(dir, "plain.txt"))
+		require.NoError(t, err)
+		assert.Equal(t, "plain\n", string(data))
+		return nil
+	}))
+
+	app = cmd.ParseOK[cmd.App[root]](t, "run", "--interactive", "-C", dir, "x:echo interactive > interactive.txt")
+	require.NoError(t, entry.Run(t.Context(), func(ctx context.Context) error {
+		require.NoError(t, app.Args.run.Run(ctx))
+		_, err := os.Stat(filepath.Join(dir, "interactive.txt"))
+		require.ErrorIs(t, err, os.ErrNotExist)
+		return nil
+	}))
+	data, err := os.ReadFile(filepath.Join(dir, "interactive.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "interactive\n", string(data))
 }
 
 func TestRunRequiresSteps(t *testing.T) {

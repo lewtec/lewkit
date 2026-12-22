@@ -6,7 +6,6 @@ import (
 
 	"github.com/lewtec/lewkit/x/cmd"
 	"github.com/lewtec/lewkit/x/entry"
-	"github.com/lewtec/lewkit/x/taskgroup/progress"
 	"github.com/lewtec/lewkit/x/workflow/driver"
 	_ "github.com/lewtec/lewkit/x/workflow/driver/prelude"
 )
@@ -31,10 +30,9 @@ func (c *workflowRunCmd) Run(ctx context.Context) error {
 		return err
 	}
 	runner := driver.NewRunner(root)
-	// A single root step owns the terminal: defer it until the progress view
-	// is gone so TUI recipes such as menuconfig keep the real terminal.
-	passthrough := c.Interactive.Value() || (len(raws) == 1 && progress.Interactive())
-	if passthrough {
+	// TUI recipes such as menuconfig need the real terminal, so pass-through
+	// is opt-in. Without --interactive every step runs inside the progress view.
+	if c.Interactive.Value() {
 		return entry.RunAfterView(ctx, func(after context.Context) error {
 			ictx := driver.WithInteractive(context.WithoutCancel(after))
 			return runner.RunAll(ictx, raws)
