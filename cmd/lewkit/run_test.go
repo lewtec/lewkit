@@ -20,7 +20,7 @@ func TestRunUsage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, text, "provider workflow steps")
 	assert.Contains(t, text, "make:target")
-	assert.Contains(t, text, "taskfile:task")
+	assert.Contains(t, text, "mise:task")
 }
 
 func TestRunRequiresSteps(t *testing.T) {
@@ -57,22 +57,16 @@ default ninja.txt
 	}
 }
 
-func TestRunTaskfileAndMiseProviders(t *testing.T) {
+func TestRunMiseProvider(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip(t, "fixture uses a POSIX shell script")
 	}
 	dir := t.TempDir()
-	fake := filepath.Join(dir, "fake-tool")
+	fake := filepath.Join(dir, "fake-mise")
 	script := `#!/bin/sh
 case "$1" in
---list-all)
-	printf '%s\n' '{"tasks":[{"name":"build","aliases":[]}]}'
-	;;
 tasks)
 	printf '%s\n' '[{"name":"build","aliases":[]}]'
-	;;
-build)
-	echo built > build.txt
 	;;
 run)
 	echo built > build.txt
@@ -87,15 +81,9 @@ esac
 	driver.SetToolResolver(func(context.Context, string, string, string) (string, error) { return fake, nil })
 	t.Cleanup(func() { driver.SetToolResolver(nil) })
 
-	app := cmd.ParseOK[cmd.App[root]](t, "run", "-C", dir, "taskfile:build")
+	app := cmd.ParseOK[cmd.App[root]](t, "run", "-C", dir, "mise:build")
 	require.NoError(t, app.Run(t.Context()))
 	data, err := os.ReadFile(filepath.Join(dir, "build.txt"))
-	require.NoError(t, err)
-	assert.Equal(t, "built\n", string(data))
-
-	app = cmd.ParseOK[cmd.App[root]](t, "run", "-C", dir, "mise:build")
-	require.NoError(t, app.Run(t.Context()))
-	data, err = os.ReadFile(filepath.Join(dir, "build.txt"))
 	require.NoError(t, err)
 	assert.Equal(t, "built\n", string(data))
 }

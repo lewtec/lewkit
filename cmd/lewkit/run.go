@@ -14,7 +14,7 @@ import (
 type workflowRunCmd struct {
 	Interactive cmd.Flag        `long:"interactive" help:"Run steps with real terminal stdio for TUI commands"`
 	Dir         cmd.WorkDirArg  `short:"C" long:"directory" help:"Directory to run providers in"`
-	steps       []cmd.StringArg `help:"rule steps (make:target, ninja:target, mise:task, taskfile:task, x:command)"`
+	steps       []cmd.StringArg `help:"rule steps (make:target, ninja:target, mise:task, x:command)"`
 }
 
 func (workflowRunCmd) Description() string {

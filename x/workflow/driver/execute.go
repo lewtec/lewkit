@@ -73,8 +73,6 @@ func defaultToolRef(name string) (string, bool) {
 	switch name {
 	case "mise":
 		return "registry:mise", true
-	case "taskfile", "task":
-		return "github:go-task/task", true
 	default:
 		return "", false
 	}
@@ -85,7 +83,7 @@ func defaultShellResolver(context.Context) (string, error) {
 }
 
 // SetToolResolver sets the provider binary resolver. Nil restores the default
-// resolver, which pins mise and taskfile through x/tool and falls back to PATH.
+// resolver, which pins known provider tools through x/tool and falls back to PATH.
 func SetToolResolver(fn ToolResolver) {
 	hooksMu.Lock()
 	defer hooksMu.Unlock()

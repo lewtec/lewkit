@@ -1,7 +1,7 @@
 // Package driver implements provider-based workflow steps.
 //
 // A string step is `<provider>[:<argument>]` such as `make:all`,
-// `ninja:out.txt`, `mise:build`, `taskfile:test`, or `x:ls -lha`.
+// `ninja:out.txt`, `mise:build`, or `x:ls -lha`.
 // The x provider accepts an optional shell override as `x.<shell>:<command>`.
 // A list step is treated as an x provider argv and executed without a shell.
 package driver
