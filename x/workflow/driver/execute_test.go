@@ -70,6 +70,16 @@ flags:
 	assert.Equal(t, "hi\n", string(data))
 }
 
+func TestDefaultToolResolverUsesLock(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "modot.lock.json"), []byte("{"), 0o644))
+	driver.SetToolResolver(nil)
+
+	_, err := driver.ResolveTool(t.Context(), dir, "mise", "mise")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "modot.lock.json")
+}
+
 func shOnlyPath(t *testing.T) string {
 	t.Helper()
 	sh, err := exec.LookPath("sh")

@@ -9,6 +9,10 @@ import (
 
 	execdriver "github.com/lewtec/lewkit/x/driver/exec"
 	"github.com/lewtec/lewkit/x/taskgroup"
+	lewtool "github.com/lewtec/lewkit/x/tool"
+	_ "github.com/lewtec/lewkit/x/tool/github"
+	_ "github.com/lewtec/lewkit/x/tool/registry"
+	_ "github.com/lewtec/lewkit/x/tool/registry/mise"
 	"github.com/lewtec/lewkit/x/workflow"
 	makefile "github.com/lewtec/lewkit/x/workflow/make"
 	"github.com/lewtec/lewkit/x/workflow/ninja"
@@ -47,15 +51,41 @@ var (
 	shellResolver ShellResolver = defaultShellResolver
 )
 
-func defaultToolResolver(ctx context.Context, _, _, binary string) (string, error) {
-	return execdriver.Which(ctx, binary)
+func defaultToolResolver(ctx context.Context, root, name, binary string) (string, error) {
+	ref, ok := defaultToolRef(name)
+	if !ok {
+		return execdriver.Which(ctx, binary)
+	}
+	spec, err := lewtool.LockSpec(root, ref)
+	if err != nil {
+		return "", err
+	}
+	store, err := lewtool.OpenReleaseCache()
+	if err != nil {
+		return "", err
+	}
+	return store.Ensure(ctx, spec, binary)
+}
+
+// defaultToolRef maps provider binaries to the x/tool spec lewkit installs
+// when no host resolver overrides the lookup.
+func defaultToolRef(name string) (string, bool) {
+	switch name {
+	case "mise":
+		return "registry:mise", true
+	case "taskfile", "task":
+		return "github:go-task/task", true
+	default:
+		return "", false
+	}
 }
 
 func defaultShellResolver(context.Context) (string, error) {
 	return "sh", nil
 }
 
-// SetToolResolver sets the provider binary resolver. Nil restores PATH lookup.
+// SetToolResolver sets the provider binary resolver. Nil restores the default
+// resolver, which pins mise and taskfile through x/tool and falls back to PATH.
 func SetToolResolver(fn ToolResolver) {
 	hooksMu.Lock()
 	defer hooksMu.Unlock()
