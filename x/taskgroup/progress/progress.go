@@ -170,19 +170,23 @@ func (u *teaUI) restoreLogs(s *taskgroup.Session) {
 	s.SetLinePrint(nil)
 }
 
+// stop takes the live lines before the program exits, so the last frame
+// clears them, and prints them only after it has, so they do not interleave
+// with the renderer. Logs go back to their own writer at the same point.
 func (u *teaUI) stop(s *taskgroup.Session) error {
 	if u.p == nil {
 		return nil
 	}
-	u.restoreLogs(s)
-	for _, line := range s.TakeLiveLines() {
-		_, _ = os.Stderr.WriteString(line + "\n")
-	}
+	lines := s.TakeLiveLines()
 	select {
 	case <-u.done:
 	default:
 		u.p.Send(doneMsg{})
 		<-u.done
+	}
+	u.restoreLogs(s)
+	for _, line := range lines {
+		_, _ = os.Stderr.WriteString(line + "\n")
 	}
 	return u.err
 }

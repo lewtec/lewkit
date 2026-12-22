@@ -1,22 +1,36 @@
 package tui
 
-import (
-	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/compat"
-)
+import "charm.land/lipgloss/v2"
 
-var (
-	accent = compat.AdaptiveColor{Light: lipgloss.Color("4"), Dark: lipgloss.Color("14")}
-	green  = compat.AdaptiveColor{Light: lipgloss.Color("2"), Dark: lipgloss.Color("10")}
-	muted  = compat.AdaptiveColor{Light: lipgloss.Color("8"), Dark: lipgloss.Color("8")}
+// styles are resolved once from the terminal background. Bubble Tea reports
+// that background through [tea.BackgroundColorMsg], so nothing here queries
+// the terminal while the package initializes.
+type styles struct {
+	active lipgloss.Style
+	done   lipgloss.Style
+	bar    lipgloss.Style
+	input  lipgloss.Style
+	hint   lipgloss.Style
+	choice lipgloss.Style
+	pick   lipgloss.Style
+	back   lipgloss.Style
+	next   lipgloss.Style
+}
 
-	styleActive = lipgloss.NewStyle().Foreground(accent).Bold(true)
-	styleDone   = lipgloss.NewStyle().Foreground(green)
-	styleBar    = lipgloss.NewStyle().Foreground(muted)
-	styleInput  = lipgloss.NewStyle().Foreground(accent)
-	styleHint   = lipgloss.NewStyle().Foreground(muted).Italic(true)
-	styleChoice = lipgloss.NewStyle().Foreground(muted)
-	stylePick   = lipgloss.NewStyle().Foreground(accent).Bold(true)
-	styleBack   = lipgloss.NewStyle().Foreground(muted)
-	styleNext   = lipgloss.NewStyle().Foreground(accent).Bold(true)
-)
+func newStyles(dark bool) styles {
+	lightDark := lipgloss.LightDark(dark)
+	accent := lightDark(lipgloss.Color("4"), lipgloss.Color("14"))
+	green := lightDark(lipgloss.Color("2"), lipgloss.Color("10"))
+	muted := lightDark(lipgloss.Color("8"), lipgloss.Color("8"))
+	return styles{
+		active: lipgloss.NewStyle().Foreground(accent).Bold(true),
+		done:   lipgloss.NewStyle().Foreground(green),
+		bar:    lipgloss.NewStyle().Foreground(muted),
+		input:  lipgloss.NewStyle().Foreground(accent),
+		hint:   lipgloss.NewStyle().Foreground(muted).Italic(true),
+		choice: lipgloss.NewStyle().Foreground(muted),
+		pick:   lipgloss.NewStyle().Foreground(accent).Bold(true),
+		back:   lipgloss.NewStyle().Foreground(muted),
+		next:   lipgloss.NewStyle().Foreground(accent).Bold(true),
+	}
+}

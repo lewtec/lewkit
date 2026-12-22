@@ -44,6 +44,7 @@ type Interview struct {
 	choice    int
 	base      int
 	grow      Grow
+	styles    styles
 	done      bool
 	canceled  bool
 	fail      error
@@ -58,7 +59,7 @@ func New(questions []Question) Interview {
 			qs[i].Choices = append([]string(nil), q.Choices...)
 		}
 	}
-	m := Interview{questions: qs, base: len(qs)}
+	m := Interview{questions: qs, base: len(qs), styles: newStyles(true)}
 	if len(qs) > 0 {
 		m = m.load()
 	}
@@ -77,13 +78,16 @@ func (m Interview) Answers() []Answer {
 }
 
 // Init implements tea.Model.
-func (m Interview) Init() tea.Cmd { return nil }
+func (m Interview) Init() tea.Cmd { return tea.RequestBackgroundColor }
 
 // Update implements tea.Model.
 func (m Interview) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		return m.key(msg)
+	case tea.BackgroundColorMsg:
+		m.styles = newStyles(msg.IsDark())
+		return m, nil
 	default:
 		return m, nil
 	}
@@ -260,12 +264,12 @@ func (m Interview) View() tea.View {
 			b.WriteByte('\n')
 		}
 		if i < m.index {
-			b.WriteString(styleDone.Render("◇ " + q.Prompt))
+			b.WriteString(m.styles.done.Render("◇ " + q.Prompt))
 			b.WriteByte('\n')
-			b.WriteString(styleDone.Render("│ " + answerText(q, m.answers, i)))
+			b.WriteString(m.styles.done.Render("│ " + answerText(q, m.answers, i)))
 			continue
 		}
-		b.WriteString(styleActive.Render("◆ " + q.Prompt))
+		b.WriteString(m.styles.active.Render("◆ " + q.Prompt))
 		b.WriteByte('\n')
 		if len(q.Choices) > 0 {
 			for ci, choice := range q.Choices {
@@ -283,36 +287,36 @@ func (m Interview) View() tea.View {
 					row += "  default"
 				}
 				if ci == m.choice {
-					b.WriteString(stylePick.Render(row))
+					b.WriteString(m.styles.pick.Render(row))
 				} else {
-					b.WriteString(styleChoice.Render(row))
+					b.WriteString(m.styles.choice.Render(row))
 				}
 			}
 		} else {
 			line := string(m.input)
 			plain := "│ > " + line
-			b.WriteString(styleInput.Render(plain))
+			b.WriteString(m.styles.input.Render(plain))
 			showCursor = true
 			cursorX = runewidth.StringWidth(plain)
 			cursorY = strings.Count(b.String(), "\n")
 			if q.Default != "" {
 				b.WriteByte('\n')
-				b.WriteString(styleHint.Render("│ default: " + q.Default))
+				b.WriteString(m.styles.hint.Render("│ default: " + q.Default))
 			}
 		}
 	}
 	if len(m.questions) > 0 && m.index < len(m.questions) {
 		b.WriteByte('\n')
-		b.WriteString(styleBar.Render("│"))
+		b.WriteString(m.styles.bar.Render("│"))
 		b.WriteByte('\n')
-		b.WriteString(styleBar.Render("│ "))
+		b.WriteString(m.styles.bar.Render("│ "))
 		if m.index > 0 {
-			b.WriteString(styleBack.Render("← back"))
-			b.WriteString(styleBar.Render("    "))
+			b.WriteString(m.styles.back.Render("← back"))
+			b.WriteString(m.styles.bar.Render("    "))
 		}
-		b.WriteString(styleNext.Render(m.forwardLabel()))
+		b.WriteString(m.styles.next.Render(m.forwardLabel()))
 		b.WriteByte('\n')
-		b.WriteString(styleBar.Render("└"))
+		b.WriteString(m.styles.bar.Render("└"))
 	}
 	view := tea.NewView(b.String())
 	if showCursor {

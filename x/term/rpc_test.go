@@ -187,6 +187,30 @@ func TestListenStaleSocket(t *testing.T) {
 	require.NoError(t, <-errCh)
 }
 
+func TestReclaimKeepsSocketWhenCanceled(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "term.sock")
+	ctx, cancel := context.WithCancel(t.Context())
+	errCh := make(chan error, 1)
+	go func() { errCh <- Listen(ctx, path) }()
+	require.Eventually(t, func() bool {
+		conn, err := net.Dial("unix", path)
+		if err != nil {
+			return false
+		}
+		_ = conn.Close()
+		return true
+	}, 2*time.Second, 10*time.Millisecond)
+
+	canceled, stop := context.WithCancel(t.Context())
+	stop()
+	require.ErrorIs(t, reclaim(canceled, path), context.Canceled)
+	_, err := os.Stat(path)
+	require.NoError(t, err)
+
+	cancel()
+	require.NoError(t, <-errCh)
+}
+
 func TestConnectStartsThenReuses(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "term.sock")
