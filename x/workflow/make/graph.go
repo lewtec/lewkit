@@ -18,6 +18,13 @@ type resolved struct {
 	order   []string
 	recipe  []string
 	stem    string
+	outputs []string
+	pattern *patternSpec
+}
+
+type patternKey struct {
+	pattern *patternSpec
+	stem    string
 }
 
 type builder struct {
@@ -26,6 +33,8 @@ type builder struct {
 	order    []string
 	visiting map[string]bool
 	done     map[string]bool
+	alias    map[string]string
+	groups   map[patternKey]string
 }
 
 // Graph resolves targets into a workflow graph. An empty list builds the
@@ -47,13 +56,15 @@ func (f *File) Graph(ctx context.Context, targets []string) (workflow.Graph, err
 		steps:    map[string]*workflow.Step{},
 		visiting: map[string]bool{},
 		done:     map[string]bool{},
+		alias:    map[string]string{},
+		groups:   map[patternKey]string{},
 	}
 	for _, target := range targets {
-		if err := b.need(target); err != nil {
+		if err := b.need(target, nil); err != nil {
 			return workflow.Graph{}, err
 		}
 	}
-	g := workflow.Graph{Dir: f.dir, Defaults: append([]string{}, targets...)}
+	g := workflow.Graph{Dir: f.dir, Defaults: append([]string{}, targets...), Alias: b.alias}
 	for _, name := range b.order {
 		g.Steps = append(g.Steps, *b.steps[name])
 	}
@@ -78,7 +89,10 @@ func (f *File) defaultGoals() ([]string, error) {
 	return []string{f.first}, nil
 }
 
-func (b *builder) need(target string) error {
+func (b *builder) need(target string, inherited []targetVar) error {
+	if canon, ok := b.alias[target]; ok {
+		target = canon
+	}
 	if b.done[target] {
 		return nil
 	}
@@ -95,19 +109,35 @@ func (b *builder) need(target string) error {
 		}
 		return fmt.Errorf("make: %w: %s", ErrNoRule, target)
 	}
+	scope := append(append([]targetVar{}, inherited...), b.f.targetVarsFor(target)...)
+	if spec.pattern != nil {
+		key := patternKey{pattern: spec.pattern, stem: spec.stem}
+		if canon, ok := b.groups[key]; ok {
+			b.alias[target] = canon
+			b.visiting[target] = false
+			b.done[target] = true
+			return nil
+		}
+		b.groups[key] = target
+		for _, out := range spec.outputs {
+			if out != target {
+				b.alias[out] = target
+			}
+		}
+	}
 	for _, pre := range spec.prereqs {
-		if err := b.need(pre); err != nil {
+		if err := b.need(pre, scope); err != nil {
 			return err
 		}
 	}
 	for _, pre := range spec.order {
-		if err := b.need(pre); err != nil {
+		if err := b.need(pre, scope); err != nil {
 			return err
 		}
 	}
 	b.visiting[target] = false
 	b.done[target] = true
-	return b.emit(target, spec)
+	return b.emit(target, spec, scope)
 }
 
 func (f *File) ruleFor(target string) *resolved {
@@ -132,32 +162,51 @@ func (f *File) ruleFor(target string) *resolved {
 	if _, ok := f.explicit[target]; ok {
 		return &resolved{prereqs: uniq(extraPre), order: uniq(extraOrd), stem: stem}
 	}
+	if f.phonies[target] {
+		return &resolved{}
+	}
 	return nil
 }
 
 func (f *File) matchPattern(target string) *resolved {
 	stack := map[string]bool{target: true}
-	for _, pat := range f.patterns {
+	for i := range f.patterns {
+		pat := &f.patterns[i]
 		if pat.body == nil {
 			continue
 		}
-		stem, ok := stemOf(pat.target, target)
+		stem, ok := pat.match(target)
 		if !ok {
 			continue
 		}
 		prereqs := applyStem(pat.body.prereqs, stem)
-		good := f.prereqsMakeable(prereqs, stack, pat.target == "%")
+		good := f.prereqsMakeable(prereqs, stack, pat.targets[0] == "%")
 		if !good {
 			continue
+		}
+		outputs := make([]string, 0, len(pat.targets))
+		for _, name := range pat.targets {
+			outputs = append(outputs, strings.ReplaceAll(name, "%", stem))
 		}
 		return &resolved{
 			prereqs: prereqs,
 			order:   applyStem(pat.body.order, stem),
 			recipe:  pat.body.recipe,
 			stem:    stem,
+			outputs: outputs,
+			pattern: pat,
 		}
 	}
 	return nil
+}
+
+func (p *patternSpec) match(target string) (string, bool) {
+	for _, name := range p.targets {
+		if stem, ok := stemOf(name, target); ok {
+			return stem, true
+		}
+	}
+	return "", false
 }
 
 func (f *File) canMake(target string, visiting map[string]bool) bool {
@@ -167,21 +216,25 @@ func (f *File) canMake(target string, visiting map[string]bool) bool {
 	if _, ok := f.explicit[target]; ok {
 		return true
 	}
+	if f.phonies[target] {
+		return true
+	}
 	if exists(f.dir, target) {
 		return true
 	}
 	visiting[target] = true
 	defer delete(visiting, target)
-	for _, pat := range f.patterns {
+	for i := range f.patterns {
+		pat := &f.patterns[i]
 		if pat.body == nil {
 			continue
 		}
-		stem, ok := stemOf(pat.target, target)
+		stem, ok := pat.match(target)
 		if !ok {
 			continue
 		}
 		prereqs := applyStem(pat.body.prereqs, stem)
-		if f.prereqsMakeable(prereqs, visiting, pat.target == "%") {
+		if f.prereqsMakeable(prereqs, visiting, pat.targets[0] == "%") {
 			return true
 		}
 	}
@@ -209,46 +262,40 @@ func (f *File) prereqsMakeable(prereqs []string, visiting map[string]bool, termi
 	return true
 }
 
-func (b *builder) emit(target string, spec *resolved) error {
+func (b *builder) emit(target string, spec *resolved, scope []targetVar) error {
 	auto := automatic(b.f.dir, target, spec.stem, spec.prereqs)
-	var cmds []workflow.Command
-	var env []string
-	err := b.f.withTargetVars(target, func() error {
-		var err error
-		cmds, err = b.f.recipes(spec.recipe, auto)
-		if err != nil {
-			return err
-		}
-		env, err = b.f.recipeEnv()
-		return err
-	})
-	if err != nil {
-		return err
-	}
 	var deps []string
 	for _, pre := range spec.prereqs {
+		if canon, ok := b.alias[pre]; ok {
+			pre = canon
+		}
 		if _, ok := b.steps[pre]; ok {
 			deps = append(deps, pre)
 		}
 	}
 	for _, pre := range spec.order {
+		if canon, ok := b.alias[pre]; ok {
+			pre = canon
+		}
 		if _, ok := b.steps[pre]; ok {
 			deps = append(deps, pre)
 		}
 	}
+	hasRecipe := len(spec.recipe) > 0
 	phony := b.f.phonies[target]
-	if len(cmds) == 0 && !exists(b.f.dir, target) {
+	if !hasRecipe && !exists(b.f.dir, target) {
 		phony = true
 	}
 	inputs := append([]string{}, spec.prereqs...)
 	if !phony {
 		inputs = append(inputs, b.f.rel(b.f.path))
 	}
-	tasks := make([]workflow.Task, len(cmds))
-	for i, cmd := range cmds {
-		cmd.Dir = b.f.dir
-		cmd.Env = env
-		tasks[i] = cmd
+	var tasks []workflow.Task
+	if hasRecipe {
+		recipe := spec.recipe
+		tasks = append(tasks, workflow.Thunk{Eval: func(context.Context) ([]workflow.Command, error) {
+			return b.expandRecipe(target, recipe, auto, scope)
+		}})
 	}
 	step := &workflow.Step{
 		Name:   target,
@@ -257,14 +304,42 @@ func (b *builder) emit(target string, spec *resolved) error {
 		Dir:    b.f.dir,
 		Tasks:  tasks,
 		Phony:  phony,
-		Desc:   describe(cmds, target),
+		Desc:   target,
 	}
 	if !phony {
-		step.Outputs = []string{target}
+		if len(spec.outputs) > 0 {
+			step.Outputs = spec.outputs
+		} else {
+			step.Outputs = []string{target}
+		}
 	}
 	b.steps[target] = step
 	b.order = append(b.order, target)
 	return nil
+}
+
+func (b *builder) expandRecipe(target string, recipe []string, auto map[string]string, scope []targetVar) ([]workflow.Command, error) {
+	b.f.expandMu.Lock()
+	defer b.f.expandMu.Unlock()
+	var cmds []workflow.Command
+	var env []string
+	err := b.f.withTargetVarList(scope, func() error {
+		var err error
+		cmds, err = b.f.recipes(recipe, auto)
+		if err != nil {
+			return err
+		}
+		env, err = b.f.recipeEnv()
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i := range cmds {
+		cmds[i].Dir = b.f.dir
+		cmds[i].Env = env
+	}
+	return cmds, nil
 }
 
 func (f *File) recipes(lines []string, auto map[string]string) ([]workflow.Command, error) {
@@ -302,21 +377,48 @@ func (f *File) recipes(lines []string, auto map[string]string) ([]workflow.Comma
 		if err != nil {
 			return nil, err
 		}
-		// $(Q) expands to @. GNU make strips that prefix after expansion.
-		expanded, ign := recipeText(strings.TrimLeft(expanded, " \t"))
-		if ign {
-			ignore = true
+		// A macro can expand to several recipe lines. Split unescaped newlines
+		// and strip prefixes on each line, keeping backslash continuations.
+		for _, part := range splitRecipeText(expanded) {
+			part, ign := recipeText(part)
+			if ign {
+				ignore = true
+			}
+			if strings.TrimSpace(part) == "" {
+				continue
+			}
+			out = append(out, workflow.Command{Text: part, Ignore: ignore})
 		}
-		if strings.TrimSpace(expanded) == "" {
-			continue
-		}
-		out = append(out, workflow.Command{Text: expanded, Ignore: ignore})
 	}
 	return out, nil
 }
 
+func splitRecipeText(text string) []string {
+	var out []string
+	start := 0
+	for i := 0; i < len(text); i++ {
+		if text[i] != '\n' {
+			continue
+		}
+		backslashes := 0
+		for j := i - 1; j >= start && text[j] == '\\'; j-- {
+			backslashes++
+		}
+		if backslashes%2 == 1 {
+			continue
+		}
+		out = append(out, text[start:i])
+		start = i + 1
+	}
+	out = append(out, text[start:])
+	return out
+}
+
 func recipeText(line string) (string, bool) {
 	i := 0
+	for i < len(line) && strings.ContainsRune(" \t\r\n", rune(line[i])) {
+		i++
+	}
 	ignore := false
 	for i < len(line) {
 		switch line[i] {
@@ -363,7 +465,19 @@ func automatic(dir, target, stem string, prereqs []string) map[string]string {
 	auto["@D"], auto["@F"] = splitDF(target)
 	auto["<D"], auto["<F"] = splitDF(auto["<"])
 	auto["*D"], auto["*F"] = splitDF(stem)
-	auto["^D"], auto["^F"] = splitDF(auto["^"])
+	auto["^D"] = mapWords(auto["^"], dirPart)
+	auto["^F"] = mapWords(auto["^"], notDir)
+	auto["+D"] = mapWords(auto["+"], dirPart)
+	auto["+F"] = mapWords(auto["+"], notDir)
+	auto["?D"] = mapWords(auto["?"], dirPart)
+	auto["?F"] = mapWords(auto["?"], notDir)
+	for key, value := range auto {
+		if len(key) == 1 {
+			if alias, ok := autoAlias(key[0]); ok {
+				auto[alias] = value
+			}
+		}
+	}
 	return auto
 }
 
@@ -371,7 +485,7 @@ func splitDF(name string) (string, string) {
 	if name == "" {
 		return ".", ""
 	}
-	return dirOf(name), notDir(name)
+	return dirPart(name), notDir(name)
 }
 
 func (f *File) rel(full string) string {

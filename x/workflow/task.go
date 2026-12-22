@@ -75,6 +75,32 @@ func (c Command) Run(ctx context.Context, _ *taskgroup.Status) error {
 // String is the shell line, used as the step title when Desc is empty.
 func (c Command) String() string { return c.Text }
 
+// Thunk evaluates to shell lines when the step runs, so recipes can
+// read files produced by their inputs or order-only dependencies.
+type Thunk struct {
+	Eval func(context.Context) ([]Command, error)
+}
+
+// Run evaluates the thunk and runs each line in order.
+func (t Thunk) Run(ctx context.Context, st *taskgroup.Status) error {
+	if t.Eval == nil {
+		return nil
+	}
+	cmds, err := t.Eval(ctx)
+	if err != nil {
+		return err
+	}
+	for _, cmd := range cmds {
+		if err := cmd.Run(ctx, st); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// String names the deferred recipe in progress output.
+func (Thunk) String() string { return "thunk" }
+
 // shLine is the text passed to sh -c. Git bash treats \ as an escape,
 // so a Windows path in a recipe is rewritten with slashes.
 func shLine(text string) string {

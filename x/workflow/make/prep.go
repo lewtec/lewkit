@@ -36,6 +36,7 @@ type targetVar struct {
 // a non-empty replacement parses, and $(subst x,x,) expands to nothing.
 func prepareSrc(src string) string {
 	src = rewriteEmptySubst(src)
+	src = rewriteAutoSubst(src)
 	lines := strings.Split(src, "\n")
 	depth := 0
 	inRecipe := false
@@ -79,6 +80,14 @@ func prepareSrc(src string) string {
 		logical, extra := joinContinued(lines, i)
 		rewritten, ok := rewriteMakeLine(logical)
 		if !ok {
+			if extra > 0 {
+				lines[i] = logical
+				for k := 1; k <= extra && i+k < len(lines); k++ {
+					lines[i+k] = ""
+				}
+				i += extra + 1
+				continue
+			}
 			i++
 			continue
 		}
@@ -209,10 +218,9 @@ func rewriteMakeLine(line string) (string, bool) {
 }
 
 // rawValue reports assignment text the grammar splits on. A shell pipeline
-// written as $$(...) is literal, but a nested $(...) before the pipe makes
-// the parser treat the pipe as syntax.
+// makes the parser treat the pipe as syntax.
 func rawValue(value string) bool {
-	return strings.Contains(value, "$$(") && strings.Contains(value, "|")
+	return strings.Contains(value, "|")
 }
 
 // rewriteEmptySubst fills an empty $(name:pat=) so the grammar keeps it.
@@ -282,14 +290,8 @@ func fillEmptySubst(body string) string {
 // commaFunc reports functions whose commas separate arguments.
 // $(shell) keeps commas in the script, so it is not one of these.
 func commaFunc(name string) bool {
-	switch name {
-	case "if", "or", "and", "call", "foreach",
-		"subst", "patsubst", "filter", "filter-out", "findstring",
-		"wordlist", "join", "addprefix", "addsuffix":
-		return true
-	default:
-		return false
-	}
+	fn, ok := lookupBuiltin(name)
+	return ok && (fn.Arity() > 1 || fn.Arity() < 0)
 }
 
 // fillEmptyArgs gives an empty argument a value the grammar accepts.
@@ -312,6 +314,72 @@ func fillEmptyArgs(rest string) string {
 		}
 	}
 	return strings.Join(parts, ",")
+}
+
+func autoAlias(c byte) (string, bool) {
+	switch c {
+	case '@':
+		return "_lewkit_auto_at", true
+	case '%':
+		return "_lewkit_auto_pct", true
+	case '<':
+		return "_lewkit_auto_lt", true
+	case '?':
+		return "_lewkit_auto_q", true
+	case '^':
+		return "_lewkit_auto_caret", true
+	case '+':
+		return "_lewkit_auto_plus", true
+	case '/':
+		return "_lewkit_auto_slash", true
+	case '*':
+		return "_lewkit_auto_star", true
+	default:
+		return "", false
+	}
+}
+
+// rewriteAutoSubst hides automatic variable names in substitution references
+// such as $(<:%.dbg=%) that the tree-sitter grammar rejects.
+func rewriteAutoSubst(src string) string {
+	var b strings.Builder
+	for i := 0; i < len(src); i++ {
+		if src[i] != '$' || i+1 >= len(src) {
+			b.WriteByte(src[i])
+			continue
+		}
+		if src[i+1] == '$' {
+			b.WriteString("$$")
+			i++
+			continue
+		}
+		if src[i+1] != '(' && src[i+1] != '{' {
+			b.WriteByte(src[i])
+			continue
+		}
+		open := src[i+1]
+		closer := byte(')')
+		if open == '{' {
+			closer = '}'
+		}
+		body, end, err := scanClose(src, i+1, open, closer)
+		if err != nil {
+			b.WriteByte(src[i])
+			continue
+		}
+		body = rewriteAutoSubst(body)
+		if len(body) >= 2 && body[1] == ':' {
+			if alias, ok := autoAlias(body[0]); ok {
+				body = alias + body[1:]
+			}
+		}
+		b.WriteByte('$')
+		b.WriteByte(open)
+		b.WriteString(body)
+		b.WriteByte(closer)
+		i = end
+	}
+	return b.String()
 }
 
 func commentPad(comment string) string {
@@ -614,7 +682,21 @@ func encodeTarget(rec targetRec) string {
 	return hex.EncodeToString([]byte(raw))
 }
 
+func (f *File) targetVarsFor(target string) []targetVar {
+	var out []targetVar
+	for _, tv := range f.targetVars {
+		if matchTargetList(tv.targets, target) {
+			out = append(out, tv)
+		}
+	}
+	return out
+}
+
 func (f *File) withTargetVars(target string, fn func() error) error {
+	return f.withTargetVarList(f.targetVarsFor(target), fn)
+}
+
+func (f *File) withTargetVarList(vars []targetVar, fn func() error) error {
 	type snap struct {
 		name    string
 		v       *variable
@@ -645,10 +727,7 @@ func (f *File) withTargetVars(target string, fn func() error) error {
 			}
 		}
 	}()
-	for _, tv := range f.targetVars {
-		if !matchTargetList(tv.targets, target) {
-			continue
-		}
+	for _, tv := range vars {
 		if !seen[tv.name] {
 			seen[tv.name] = true
 			s := snap{name: tv.name}

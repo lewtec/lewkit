@@ -43,6 +43,7 @@ func runStep(ctx context.Context, dir string, step Step, status *taskgroup.Statu
 	done := status.Unit()
 	defer done()
 	if len(step.Tasks) == 0 {
+		rt.mark(step.Name)
 		return nil
 	}
 	if err := mkdirOutputs(work, step.Outputs); err != nil {
@@ -63,7 +64,7 @@ func runStep(ctx context.Context, dir string, step Step, status *taskgroup.Statu
 
 func stale(dir string, step Step, rt *runtime) bool {
 	if step.Phony || len(step.Outputs) == 0 {
-		return len(step.Tasks) > 0
+		return step.Phony || len(step.Tasks) > 0
 	}
 	for _, dep := range step.Deps {
 		if rt.ran(dep) {

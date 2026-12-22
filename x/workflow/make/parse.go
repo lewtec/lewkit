@@ -62,6 +62,9 @@ func (f *File) parseSrc(ctx context.Context, path, src string) error {
 		return err
 	}
 	src = prepareSrc(src)
+	if !strings.HasSuffix(src, "\n") {
+		src += "\n"
+	}
 	tree, err := treesitter.Parse(ctx, "make", []byte(src))
 	if err != nil {
 		return syntax(path, 1, err.Error())
@@ -254,7 +257,7 @@ func (f *File) walkAssign(path, src string, n treesitter.Node, origin origin, ex
 			op = "="
 		}
 	}
-	value := strings.TrimSpace(nodeText(src, field(n, "value")))
+	value := unescapeComment(strings.TrimSpace(nodeText(src, field(n, "value"))))
 	if err := f.assign(name, value, op, origin); err != nil {
 		return err
 	}
@@ -281,7 +284,7 @@ func (f *File) addRawAssign(path, src string, n treesitter.Node, origin origin, 
 	if over && origin < originOverride {
 		origin = originOverride
 	}
-	if err := f.assign(expanded, value, op, origin); err != nil {
+	if err := f.assign(expanded, unescapeComment(value), op, origin); err != nil {
 		return err
 	}
 	if export || exp {
@@ -320,13 +323,13 @@ func (f *File) addTargetAssign(path, src string, n treesitter.Node, origin origi
 		targets: targets,
 		name:    name,
 		op:      rec.op,
-		value:   rec.value,
+		value:   unescapeComment(rec.value),
 		export:  rec.export,
 		private: rec.private,
 		origin:  origin,
 	}
 	if kindOf(rec.op) == kindSimple {
-		folded, err := f.foldTarget(targets[0], rec.value)
+		folded, err := f.foldTarget(targets[0], unescapeComment(rec.value))
 		if err != nil {
 			return syntax(path, lineAt(src, n), err.Error())
 		}
@@ -361,7 +364,7 @@ func (f *File) walkDefine(path, src string, n treesitter.Node, origin origin, ex
 	if op == "" {
 		op = "="
 	}
-	value := strings.TrimRight(nodeText(src, field(n, "value")), "\n")
+	value := defineValue(src, n, field(n, "value"))
 	if err := f.assign(name, value, op, origin); err != nil {
 		return err
 	}
@@ -372,13 +375,55 @@ func (f *File) walkDefine(path, src string, n treesitter.Node, origin origin, ex
 	return nil
 }
 
+func defineValue(src string, n, valueNode treesitter.Node) string {
+	var value string
+	if valueNode != nil {
+		value = strings.TrimRight(nodeText(src, valueNode), "\n")
+	} else {
+		raw := nodeText(src, n)
+		i := strings.IndexByte(raw, '\n')
+		if i < 0 {
+			return ""
+		}
+		raw = raw[i+1:]
+		if j := strings.LastIndex(raw, "endef"); j >= 0 {
+			raw = raw[:j]
+		}
+		value = strings.TrimSuffix(raw, "\n")
+	}
+	return collapseContinuations(value)
+}
+
+func collapseContinuations(value string) string {
+	for {
+		i := strings.Index(value, "\\\n")
+		if i < 0 {
+			i = strings.Index(value, "\\\r\n")
+			if i < 0 {
+				return value
+			}
+			j := i + 3
+			for j < len(value) && (value[j] == ' ' || value[j] == '\t') {
+				j++
+			}
+			value = value[:i] + " " + value[j:]
+			continue
+		}
+		j := i + 2
+		for j < len(value) && (value[j] == ' ' || value[j] == '\t') {
+			j++
+		}
+		value = value[:i] + " " + value[j:]
+	}
+}
+
 func (f *File) walkInclude(ctx context.Context, path, src string, n treesitter.Node) error {
 	optional := includeOptional(src, n)
 	names, err := f.expandAll(texts(src, field(n, "filenames")))
 	if err != nil {
 		return err
 	}
-	base := filepath.Dir(path)
+	base := f.dir
 	line := lineAt(src, n)
 	for _, item := range names {
 		if item == "" {
@@ -470,7 +515,10 @@ func (f *File) walkOverride(ctx context.Context, path, src string, n treesitter.
 }
 
 func (f *File) walkRule(path, src string, n treesitter.Node) error {
-	lines := recipeLines(src, childType(n, "recipe"))
+	lines, err := f.recipeLines(path, src, childType(n, "recipe"))
+	if err != nil {
+		return err
+	}
 	if pat := field(n, "target"); pat != nil {
 		return f.walkStatic(path, src, n, pat, lines)
 	}
@@ -479,22 +527,25 @@ func (f *File) walkRule(path, src string, n treesitter.Node) error {
 	if err != nil {
 		return err
 	}
+	names = normalizeWords(names)
 	pre, err := f.expandAll(texts(src, field(n, "normal")))
 	if err != nil {
 		return err
 	}
+	pre = normalizeWords(pre)
 	ord, err := f.expandAll(texts(src, field(n, "order_only")))
 	if err != nil {
 		return err
 	}
+	ord = normalizeWords(ord)
 	if patternRule(rawTargets) {
 		body := &rule{
 			prereqs: append([]string{}, pre...),
 			order:   append([]string{}, ord...),
 			recipe:  append([]string{}, lines...),
 		}
-		for _, name := range names {
-			f.patterns = append(f.patterns, pattern{target: name, body: body})
+		if len(names) > 0 {
+			f.patterns = append(f.patterns, patternSpec{targets: append([]string{}, names...), body: body})
 		}
 		return nil
 	}
@@ -513,10 +564,12 @@ func (f *File) walkStatic(path, src string, n, pat treesitter.Node, lines []stri
 	if err != nil {
 		return err
 	}
+	names = normalizeWords(names)
 	pats, err := f.expandAll(texts(src, pat))
 	if err != nil {
 		return err
 	}
+	pats = normalizeWords(pats)
 	if len(pats) == 0 {
 		return syntax(path, lineAt(src, n), "static pattern needs a target pattern")
 	}
@@ -524,16 +577,26 @@ func (f *File) walkStatic(path, src string, n, pat treesitter.Node, lines []stri
 	if err != nil {
 		return err
 	}
+	pre = normalizeWords(pre)
 	ord, err := f.expandAll(texts(src, field(n, "order_only")))
 	if err != nil {
 		return err
 	}
+	ord = normalizeWords(ord)
 	for _, name := range names {
 		stem, ok := stemOf(pats[0], name)
 		if !ok {
 			return syntax(path, lineAt(src, n), "target pattern does not match "+name)
 		}
-		setRecipe(f.touchExplicit(name, applyStem(pre, stem), applyStem(ord, stem), stem), lines)
+		var extraPre, extraOrd []string
+		if prev := f.explicit[name]; prev != nil {
+			extraPre = append([]string{}, prev.prereqs...)
+			extraOrd = append([]string{}, prev.order...)
+		}
+		r := f.touchExplicit(name, nil, nil, stem)
+		r.prereqs = append(applyStem(pre, stem), extraPre...)
+		r.order = append(applyStem(ord, stem), extraOrd...)
+		setRecipe(r, lines)
 	}
 	return nil
 }
@@ -547,15 +610,130 @@ func patternRule(targets []string) bool {
 	return false
 }
 
-func recipeLines(src string, n treesitter.Node) []string {
+func (f *File) recipeLines(path, src string, n treesitter.Node) ([]string, error) {
 	var lines []string
-	for _, c := range namedChildren(n) {
-		if c.Type() != "recipe_line" {
+	if err := f.collectRecipeLines(path, src, n, &lines); err != nil {
+		return nil, err
+	}
+	return lines, nil
+}
+
+func normalizeWords(words []string) []string {
+	out := make([]string, len(words))
+	for i, word := range words {
+		out[i] = normalizeWord(word)
+	}
+	return out
+}
+
+func normalizeWord(word string) string {
+	for len(word) > 2 && strings.HasPrefix(word, "./") {
+		word = word[2:]
+	}
+	return word
+}
+
+func (f *File) collectRecipeLines(path, src string, n treesitter.Node, lines *[]string) error {
+	if n == nil || n.IsNull() {
+		return nil
+	}
+	if n.Type() == "recipe_line" {
+		*lines = append(*lines, strings.TrimRight(nodeText(src, n), "\n"))
+		return nil
+	}
+	return f.collectRecipeNodes(path, src, n, lines)
+}
+
+func (f *File) collectRecipeNodes(path, src string, n treesitter.Node, lines *[]string) error {
+	for i := uint32(0); i < n.ChildCount(); i++ {
+		if n.FieldNameForChild(i) == "condition" {
 			continue
 		}
-		lines = append(lines, strings.TrimRight(nodeText(src, c), "\n"))
+		c := n.Child(i)
+		if c == nil || c.IsNull() || !c.IsNamed() {
+			continue
+		}
+		if err := f.collectRecipeNode(path, src, c, lines); err != nil {
+			return err
+		}
 	}
-	return lines
+	return nil
+}
+
+func (f *File) collectRecipeNode(path, src string, n treesitter.Node, lines *[]string) error {
+	switch n.Type() {
+	case "recipe_line":
+		*lines = append(*lines, strings.TrimRight(nodeText(src, n), "\n"))
+	case "conditional":
+		return f.collectConditionalRecipe(path, src, n, lines)
+	case "elsif_directive", "else_directive":
+		return f.collectRecipeNodes(path, src, n, lines)
+	default:
+		return f.walkNode(f.ctx, path, src, n, originFile)
+	}
+	return nil
+}
+
+func (f *File) collectConditionalRecipe(path, src string, n treesitter.Node, lines *[]string) error {
+	taken := false
+	active := false
+	seen := false
+	for i := uint32(0); i < n.ChildCount(); i++ {
+		if n.FieldNameForChild(i) == "condition" {
+			c := n.Child(i)
+			ok, err := f.condTrue(src, c)
+			if err != nil {
+				return syntax(path, lineAt(src, c), err.Error())
+			}
+			active, taken, seen = ok, ok, true
+			continue
+		}
+		c := n.Child(i)
+		if c == nil || c.IsNull() || !c.IsNamed() {
+			continue
+		}
+		switch c.Type() {
+		case "elsif_directive":
+			if !seen {
+				return syntax(path, lineAt(src, c), "else without if")
+			}
+			if taken {
+				active = false
+				continue
+			}
+			ok, err := f.condTrue(src, field(c, "condition"))
+			if err != nil {
+				return syntax(path, lineAt(src, c), err.Error())
+			}
+			active = ok
+			if ok {
+				taken = true
+			}
+			if active {
+				if err := f.collectRecipeNode(path, src, c, lines); err != nil {
+					return err
+				}
+			}
+		case "else_directive":
+			if !seen {
+				return syntax(path, lineAt(src, c), "else without if")
+			}
+			active = !taken
+			taken = true
+			if active {
+				if err := f.collectRecipeNode(path, src, c, lines); err != nil {
+					return err
+				}
+			}
+		default:
+			if active {
+				if err := f.collectRecipeNode(path, src, c, lines); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func setRecipe(r *rule, lines []string) {
@@ -596,7 +774,7 @@ func (f *File) touchExplicit(name string, pre, ord []string, stem string) *rule 
 	if got == nil {
 		got = &rule{}
 		f.explicit[name] = got
-		if f.first == "" && !strings.HasPrefix(name, ".") {
+		if f.first == "" && !dotTarget(name) {
 			f.first = name
 		}
 	}
@@ -606,6 +784,12 @@ func (f *File) touchExplicit(name string, pre, ord []string, stem string) *rule 
 		got.stem = stem
 	}
 	return got
+}
+
+// dotTarget reports names GNU make never picks as the default goal: dot names
+// without a slash, while paths such as ./ can be a default goal.
+func dotTarget(name string) bool {
+	return strings.HasPrefix(name, ".") && !strings.Contains(name, "/")
 }
 
 func (f *File) noteSpecial(name string, prereqs []string) {
