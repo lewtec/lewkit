@@ -4,9 +4,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	_ "github.com/lewtec/lewkit/x/driver/exec/prelude"
+	"github.com/lewtec/lewkit/x/test"
 	"github.com/lewtec/lewkit/x/workflow/driver"
 	_ "github.com/lewtec/lewkit/x/workflow/driver/prelude"
 	"github.com/stretchr/testify/assert"
@@ -15,6 +17,9 @@ import (
 
 func TestXProviderRunsShellArgvAndOverride(t *testing.T) {
 	t.Parallel()
+	if runtime.GOOS == "windows" {
+		test.Skip(t, "fixture uses a POSIX shell")
+	}
 
 	dir := t.TempDir()
 	runner := driver.NewRunner(dir)
