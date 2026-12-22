@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/lewtec/lewkit/cmd/lewkit/container"
 	"github.com/lewtec/lewkit/cmd/lewkit/decomp"
 	"github.com/lewtec/lewkit/cmd/lewkit/generate"
 	"github.com/lewtec/lewkit/cmd/lewkit/term"
@@ -26,7 +27,7 @@ func main() {
 		}
 		return
 	}
-	app, err := cmd.Parse[cmd.App[root]](normalizeReleaseGoFlags(cmd.Args())...)
+	app, err := cmd.Parse[cmd.App[root]](container.NormalizeArgs(normalizeReleaseGoFlags(cmd.Args()))...)
 	if err != nil {
 		entry.Main(context.Background(), func(context.Context) error { return err })
 		return
@@ -48,6 +49,7 @@ type root struct {
 	workflow      *workflowCmd
 	completion    *completionCmd
 	term          *term.Cmd
+	container     *container.Cmd
 }
 
 func (r *root) Setup() error {
