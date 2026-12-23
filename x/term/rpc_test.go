@@ -192,14 +192,16 @@ func TestReclaimKeepsSocketWhenCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	errCh := make(chan error, 1)
 	go func() { errCh <- Listen(ctx, path) }()
+	var conn net.Conn
 	require.Eventually(t, func() bool {
-		conn, err := net.Dial("unix", path)
+		dialed, err := net.Dial("unix", path)
 		if err != nil {
 			return false
 		}
-		_ = conn.Close()
+		conn = dialed
 		return true
 	}, 2*time.Second, 10*time.Millisecond)
+	t.Cleanup(func() { _ = conn.Close() })
 
 	canceled, stop := context.WithCancel(t.Context())
 	stop()
@@ -207,6 +209,7 @@ func TestReclaimKeepsSocketWhenCanceled(t *testing.T) {
 	_, err := os.Stat(path)
 	require.NoError(t, err)
 
+	require.NoError(t, conn.Close())
 	cancel()
 	require.NoError(t, <-errCh)
 }
