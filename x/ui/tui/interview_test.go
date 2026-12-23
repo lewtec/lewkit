@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image/color"
 	"testing"
 	"time"
 
@@ -115,6 +116,18 @@ func TestInterviewBackspaceAndEmptyLine(t *testing.T) {
 	m, cmd := enter(t, m)
 	require.NotNil(t, cmd)
 	assert.Equal(t, []Answer{{Text: "A "}}, m.Answers())
+}
+
+func TestInterviewBackgroundColorUpdatesStyles(t *testing.T) {
+	m := New([]Question{{Prompt: "Publisher name"}})
+	require.NotNil(t, m.Init())
+	dark := m.styles.pick.GetForeground()
+
+	next, cmd := m.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 255, G: 255, B: 255, A: 255}})
+	require.Nil(t, cmd)
+	light := next.(Interview).styles.pick.GetForeground()
+	assert.NotEqual(t, dark, light)
+	assert.Equal(t, newStyles(false).pick.GetForeground(), light)
 }
 
 func TestInterviewCancel(t *testing.T) {

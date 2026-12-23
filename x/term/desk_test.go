@@ -2,14 +2,11 @@ package term
 
 import (
 	"fmt"
-	"io"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/mattn/go-runewidth"
-	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -592,9 +589,7 @@ func TestDoubleEnterSelectsThePaneInTheList(t *testing.T) {
 }
 
 func TestPickPaintsWithLipgloss(t *testing.T) {
-	r := lipgloss.NewRenderer(io.Discard)
-	r.SetColorProfile(termenv.ANSI)
-	painted := stylePick.Renderer(r).Render(" lew ")
+	painted := stylePick.Render(" lew ")
 	assert.NotEqual(t, " lew ", painted)
 	assert.Equal(t, " lew ", stripANSI(painted))
 }

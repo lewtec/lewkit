@@ -40,6 +40,9 @@ func Listen(ctx context.Context, path string) error {
 		return fmt.Errorf("%w: %w", ErrSocket, err)
 	}
 	if err := reclaim(ctx, path); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	listener, err := net.Listen("unix", path)
@@ -55,6 +58,9 @@ func Listen(ctx context.Context, path string) error {
 	defer stop()
 	session, err := Open(ctx)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	defer session.Close()
@@ -62,6 +68,12 @@ func Listen(ctx context.Context, path string) error {
 	session.stopWhenIdle(stop)
 	info, err := session.Info(ctx)
 	if err != nil {
+		// A dialer can reach the socket as soon as net.Listen returns,
+		// while Listen is still setting up. Cancel then is a clean
+		// shutdown, the same as Serve reporting it.
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	slog.Info("term listening", "socket", path, "session", info.ID)
@@ -136,6 +148,11 @@ func reclaim(ctx context.Context, path string) error {
 	if err == nil {
 		conn.Close()
 		return fmt.Errorf("%w: %s", ErrRunning, path)
+	}
+	if ctx.Err() != nil {
+		// The dial failed because the context ended, not because the
+		// socket is stale. Keep the file: a server may still own it.
+		return ctx.Err()
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%w: %w", ErrSocket, err)
