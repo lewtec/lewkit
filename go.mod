@@ -23,7 +23,7 @@ require (
 	github.com/ebitengine/purego v0.11.0
 	github.com/ekesti/limn v0.2.1
 	github.com/fetchurl/fetchurl v0.0.0-20261126183759-6078723f370c
-	github.com/getsentry/sentry-go v0.49.0
+	github.com/getsentry/sentry-go v0.50.0
 	github.com/getsops/sops/v3 v3.10.2
 	github.com/git-pkgs/gitignore v1.2.0
 	github.com/godbus/dbus/v5 v5.2.2
