@@ -19,7 +19,7 @@ require (
 	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/dave/jennifer v1.7.1
-	github.com/diskfs/go-diskfs v1.9.4
+	github.com/diskfs/go-diskfs v1.9.6
 	github.com/ebitengine/purego v0.11.0
 	github.com/ekesti/limn v0.2.1
 	github.com/fetchurl/fetchurl v0.0.0-20261126183759-6078723f370c
