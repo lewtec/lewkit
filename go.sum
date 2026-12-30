@@ -260,8 +260,8 @@ github.com/fatih/structtag v1.2.0 h1:/OdNE99OxoI/PqaW/SuSK9uxxT3f/tcSZgon/ssNSx4
 github.com/fatih/structtag v1.2.0/go.mod h1:mBJUNpUnHmRKrKlQQlmCrh5PuhftFbNv8Ys4/aAZl94=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
-github.com/fetchurl/fetchurl v0.0.0-20261126183759-6078723f370c h1:VCR25RRhzljXRVHMGD8JtbUPyIZJB3dUkfM82k+Uvbk=
-github.com/fetchurl/fetchurl v0.0.0-20261126183759-6078723f370c/go.mod h1:+4lDJG/idFLKctgMQXUwPc+m9IQUuJ+DyGrJ1i11THg=
+github.com/fetchurl/fetchurl v0.0.0-20261223111654-e297655ec475 h1:DFZbmWr3xssQE44maQOLYGy/KPiH3rg5pV018YJIq4o=
+github.com/fetchurl/fetchurl v0.0.0-20261223111654-e297655ec475/go.mod h1:+4lDJG/idFLKctgMQXUwPc+m9IQUuJ+DyGrJ1i11THg=
 github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S9k=
 github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
 github.com/gdamore/encoding v1.0.0/go.mod h1:alR0ol34c49FCSBLjhosxzcPHQbf2trDkoo5dl+VrEg=
