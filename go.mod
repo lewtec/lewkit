@@ -12,7 +12,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.2
 	github.com/Xmister/udf v0.0.0-20210116171753-6c18325874a7
 	github.com/a-h/templ v0.3.1020
-	github.com/adrianliechti/roomette v0.2.6
+	github.com/adrianliechti/roomette v0.3.0
 	github.com/agusibrahim/apksig-go v1.1.0
 	github.com/anchore/quill v0.7.1
 	github.com/andybalholm/brotli v1.2.4
