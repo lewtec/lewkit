@@ -147,7 +147,7 @@
       "kind": "tool",
       "ref": "github:protocolbuffers/protobuf",
       "depName": "protocolbuffers/protobuf",
-      "currentValue": "v36.2",
+      "currentValue": "v37.1",
       "datasource": "github-releases"
     },
     {
